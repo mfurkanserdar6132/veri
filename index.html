@@ -1827,6 +1827,7 @@
           </div>
           <div class="flex gap-1.5 flex-wrap">
             <button type="button" onclick="exportAllDefectsExcel()" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs">Eksikleri Excel İndir (.xlsx)</button>
+            <button type="button" onclick="exportUnitStatusExcel()" class="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-semibold text-xs">Daire Durum Listesi (.xlsx)</button>
             <button type="button" onclick="openExcelModal()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-semibold text-xs">Excel'den Yükle</button>
             <button type="button" onclick="exportBackupJson()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-semibold text-xs">Yedek İndir (.json)</button>
             <input type="file" id="backup-json-input" accept=".json" class="hidden" onchange="importBackupJson(event)" />
@@ -2176,6 +2177,7 @@
           </div>
           <div class="flex gap-1.5 flex-wrap">
             <button type="button" onclick="exportAllDefectsExcel()" class="px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs">Eksikleri Excel İndir (.xlsx)</button>
+            <button type="button" onclick="exportUnitStatusExcel()" class="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-800 text-white font-semibold text-xs">Daire Durum Listesi (.xlsx)</button>
             <button type="button" onclick="openExcelModal()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-semibold text-xs">Excel'den Ekle</button>
             <button type="button" onclick="exportBackupJson()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-800 border border-slate-300 font-semibold text-xs">Yedek İndir</button>
           </div>
@@ -3469,11 +3471,11 @@
                     TeslimTarihi: formatDateTR(u.handoverDate),
                     Mahal: 'Tüm Mahaller',
                     IsKalemi: 'Teslim Kaydı',
-                    Aciklama: `Bağımsız bölüm ${formatDateTR(u.handoverDate)} tarihinde eksiksiz olarak teslim edilmiştir.`,
+                    Aciklama: `Bağımsız bölüm ${formatDateTR(u.handoverDate)} tarihinde ${u.checkedNoDefects ? 'eksiksiz olarak ' : ''}teslim edilmiştir.`,
                     Oncelik: '—',
                     Durum: 'Teslim Edildi',
                     Tarih: u.handoverDate,
-                    Ekleyen: u.checkedBy || (currentUser?.name || 'Saha Kontrol')
+                    Ekleyen: u.checkedBy || '—'
                   });
                 }
               });
@@ -3885,7 +3887,7 @@ function flatten(projects) {
     const data = { ...node };
     delete data.id;
     if (child) delete data[child];
-    out.set(node.id, { id: node.id, kind, parent_id: parent, data, sig: JSON.stringify([parent, data]) });
+    out.set(node.id, { id: node.id, kind, parent_id: parent, data: JSON.parse(JSON.stringify(data)), sig: JSON.stringify([parent, data]) });
     if (child) (node[child] || []).forEach(c => walk(c, depth + 1, node.id));
   };
   projects.forEach(p => walk(p, 0, null));
@@ -3895,7 +3897,10 @@ function flatten(projects) {
 function capture() {
   const now = flatten(state.projects);
   now.forEach((r, id) => {
-    if (shadow.get(id)?.sig !== r.sig) outbox[id] = { v: ++stamp, row: { id, kind: r.kind, parent_id: r.parent_id, data: r.data, deleted: false } };
+    const old = shadow.get(id);
+    if (old?.sig === r.sig) return;
+    const fields = Object.keys(r.data).filter(k => !old || JSON.stringify(old.data[k]) !== JSON.stringify(r.data[k]));
+    outbox[id] = { v: ++stamp, isNew: !old || !!outbox[id]?.isNew, fields: [...new Set([...(outbox[id]?.fields || []), ...fields])], row: { id, kind: r.kind, parent_id: r.parent_id, data: r.data, deleted: false } };
   });
   shadow.forEach((r, id) => {
     if (!now.has(id)) outbox[id] = { v: ++stamp, row: { id, kind: r.kind, parent_id: r.parent_id, data: {}, deleted: true } };
@@ -3914,8 +3919,20 @@ function applyRows(rows) {
   state.projects.forEach(p => walk(p, 0, state.projects));
   let changed = false;
   rows.slice().sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || a.seq - b.seq).forEach(r => {
-    if (outbox[r.id]) return; // henüz gönderilmemiş yerel değişiklik önceliklidir
     const hit = index.get(r.id);
+    const mine = outbox[r.id];
+    if (mine) {
+      // Gönderilmemiş yerel değişiklik var: yalnızca kendi değiştirdiğim alanlar korunur
+      if (mine.row.deleted || mine.isNew) return;
+      if (!r.deleted) {
+        if (!hit) return;
+        Object.keys(r.data).filter(k => !mine.fields.includes(k)).forEach(k => {
+          if (JSON.stringify(hit.node[k]) !== JSON.stringify(r.data[k])) { hit.node[k] = r.data[k]; mine.row.data[k] = r.data[k]; changed = true; }
+        });
+        return;
+      }
+      delete outbox[r.id]; // başkası sildiyse silme geçerlidir
+    }
     if (r.deleted) {
       if (!hit) return;
       const i = hit.list.indexOf(hit.node);
@@ -3938,6 +3955,7 @@ function applyRows(rows) {
       changed = true;
     }
   });
+  writeJson(K.outbox, outbox);
   if (changed) { shadow = flatten(state.projects); origSaveState(false); needsRender = true; }
 }
 
@@ -4046,9 +4064,12 @@ async function syncNow(silent = true) {
   if (!navigator.onLine) { if (!silent) showToast('İnternet yok. Kayıtlar bağlantı gelince gönderilecek.', 'error'); return; }
   syncing = true;
   try {
-    await pushPhotos();
+    let photoError = null;
+    try { await pushPhotos(); } catch (e) { photoError = e; } // fotoğraf hatası kayıtları bekletmesin
+    await pullRows();
     await pushRows();
     await pullRows();
+    if (photoError) throw new Error('Kayıtlar gönderildi ama fotoğraf yüklenemedi: ' + photoError.message);
     lastSyncAt = new Date().toLocaleTimeString('tr-TR');
     syncError = '';
     if (!silent) showToast('Eşitleme tamamlandı.', 'success');
@@ -4125,7 +4146,8 @@ openSyncModal = function () {
       ${syncError ? `<div class="text-rose-700">${escapeHtml(syncError)}</div>` : ''}
     </div>
     <button type="button" onclick="syncNow(false).then(openSyncModal)" class="w-full py-2.5 rounded-lg bg-stone-900 text-white font-semibold text-xs">Şimdi Eşitle</button>
-    <button type="button" onclick="exportAllDefectsExcel(); closeSyncModal();" class="w-full py-2.5 rounded-lg bg-emerald-700 text-white font-semibold text-xs">Tüm Eksikleri Excel İndir (.xlsx)</button>`;
+    <button type="button" onclick="exportAllDefectsExcel(); closeSyncModal();" class="w-full py-2.5 rounded-lg bg-emerald-700 text-white font-semibold text-xs">Tüm Eksikleri Excel İndir (.xlsx)</button>
+    <button type="button" onclick="exportUnitStatusExcel(); closeSyncModal();" class="w-full py-2.5 rounded-lg bg-sky-700 text-white font-semibold text-xs">Daire Durum Listesi İndir (.xlsx)</button>`;
   showModal('sync-modal', 'flex');
 };
 
@@ -4198,6 +4220,46 @@ window.addEventListener('DOMContentLoaded', () => {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncNow(); });
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 });
+
+/* ===== DAİRE DURUM LİSTESİ ===== */
+function exportUnitStatusExcel() {
+  const rows = [], summary = [];
+  state.projects.forEach(p => p.parcels.forEach(pa => pa.blocks.forEach(b => {
+    const s = { 'Proje': p.name, 'Ada': pa.ada, 'Parsel': pa.parsel, 'Blok': b.name, 'Daire Sayısı': 0, 'Teslim Edilen': 0, 'Açık Eksiği Olan': 0, 'Kontrol Edilmemiş': 0 };
+    sortFloorsNaturally(b.floors.slice()).forEach(f => f.units.slice().sort((x, y) => naturalSortStr(x.number, y.number)).forEach(u => {
+      const i = getUnitStatusInfo(u);
+      const durum = i.openCount ? 'Açık eksik var' : i.progressCount ? 'Yapılıyor' : i.totalDefects ? 'Eksikler tamamlandı' : u.checkedNoDefects ? 'Eksik yok' : 'Kontrol edilmedi';
+      s['Daire Sayısı']++;
+      if (i.isHandedOver) s['Teslim Edilen']++;
+      if (i.openCount) s['Açık Eksiği Olan']++;
+      if (durum === 'Kontrol edilmedi') s['Kontrol Edilmemiş']++;
+      rows.push({ 'Proje': p.name, 'Ada': pa.ada, 'Parsel': pa.parsel, 'Blok': b.name, 'Kat': f.name, 'Daire No': u.number, 'Daire Tipi': u.type,
+        'Teslim Durumu': i.isHandedOver ? 'Teslim edildi' : 'Teslim edilmedi', 'Teslim Tarihi': i.isHandedOver ? formatDateTR(u.handoverDate) : '',
+        'Kontrol Durumu': durum, 'Açık': i.openCount, 'Yapılıyor': i.progressCount, 'Tamamlanan / Onaylanan': i.doneCount, 'Toplam Eksik': i.totalDefects,
+        'Eksiksiz Onayı Veren': u.checkedNoDefects ? u.checkedBy || '' : '', 'Onay Tarihi': u.checkedNoDefects && u.checkedDate ? formatDateTR(u.checkedDate) : '' });
+    }));
+    summary.push(s);
+  })));
+  if (!rows.length) { showToast('Listelenecek daire yok.', 'error'); return; }
+  const name = `Santiye_Daire_Durum_Listesi_${todayStr()}`;
+  if (typeof XLSX !== 'undefined') {
+    const wb = XLSX.utils.book_new();
+    [['Daireler', rows], ['Blok_Ozeti', summary]].forEach(([title, data]) => {
+      const ws = XLSX.utils.json_to_sheet(data);
+      ws['!cols'] = Object.keys(data[0]).map(k => ({ wch: Math.max(k.length, ...data.map(r => String(r[k]).length)) + 2 }));
+      XLSX.utils.book_append_sheet(wb, ws, title);
+    });
+    XLSX.writeFile(wb, `${name}.xlsx`);
+  } else {
+    const headers = Object.keys(rows[0]);
+    const csv = headers.join(';') + '\n' + rows.map(r => headers.map(h => `"${String(r[h]).replace(/"/g, '""')}"`).join(';')).join('\n');
+    const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = `${name}.csv`; a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  showToast(`${rows.length} dairelik durum listesi indirildi.`, 'success');
+}
 </script>
 </body>
 </html>
