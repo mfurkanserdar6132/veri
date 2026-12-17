@@ -442,7 +442,7 @@ body{background:var(--bg)}
       <div class="e-mob" id="e-mob">
         <button type="button" id="e-back" class="e-ic hidden" aria-label="Geri" onclick="uiBack()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
         <div class="t"><b id="e-title">Eksik ve Teslim Takip</b><span id="e-sub"></span></div>
-        <button type="button" class="e-ic" aria-label="Blok veya daire ara" onclick="uiOpenSearch()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+        <button type="button" class="e-ic" aria-label="İsim, blok veya daire ara" onclick="uiOpenSearch()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
         <button type="button" id="mobile-network-status-btn" onclick="openSyncModal()" aria-label="Eşitleme durumu" class="e-net"><span id="mobile-network-dot" class="dot"></span><span id="mobile-network-text" class="hidden">Çevrimiçi</span><span id="mobile-pending-sync-badge" class="bdg hidden">0</span></button>
       </div>
       <div class="e-desk">
@@ -455,7 +455,7 @@ body{background:var(--bg)}
           <button type="button" class="main-tab-btn" data-tab="more" onclick="switchMainTab('more')"><span data-y>Özet ve yönetim</span><span data-s>Diğer</span></button>
         </nav>
         <div class="w">
-          <button type="button" class="e-ic" aria-label="Blok veya daire ara" onclick="uiOpenSearch()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
+          <button type="button" class="e-ic" aria-label="İsim, blok veya daire ara" onclick="uiOpenSearch()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>
           <button type="button" id="network-status-btn" onclick="openSyncModal()" class="e-net"><span id="network-dot" class="dot"></span><span id="network-text">Çevrimiçi</span><span id="pending-sync-badge" class="bdg hidden">0</span></button>
           <span id="current-user-label"></span>
           <button type="button" class="out" onclick="handleLogout()">Çıkış</button>
@@ -7079,7 +7079,7 @@ function uiOpenSearch(pick) { UI.pick = pick === true; UI.q = ''; if (activeTab 
 const uiNorm = (s) => String(s).toLocaleLowerCase('tr-TR').replace(/ı/g, 'i').replace(/i̇/g, 'i').replace(/[\s-]+/g, '');
 function uiSearchHTML() {
   const t = UI.q.trim().split(/\s+/).filter(Boolean).map(uiNorm).filter(x => !['parsel', 'daire', 'no', 'blok', 'p'].includes(x)).map(x => x.replace(/^p\.?(\d+)$/, '$1'));
-  if (!t.length) return '<div class="e-emp">Parsel, blok ve daire numarasını yazın. Örnek: 11 D1 10</div>';
+  if (!t.length) return '<div class="e-emp">Teslim alanın adını ya da parsel, blok ve daire numarasını yazın. Örnek: 11 D1 10</div>';
   const words = t.filter(x => !/^\d+$/.test(x)), nums = t.filter(x => /^\d+$/.test(x)), out = [];
   [...generalProject().parcels].sort((a, b) => naturalSortStr(a.parsel, b.parsel)).forEach(p => p.blocks.forEach(b => {
     if (!words.every(w => uiNorm(b.name).startsWith(w))) return;
@@ -7088,11 +7088,26 @@ function uiSearchHTML() {
     if (!UI.pick && (nums.length === 0 || (nums.length === 1 && pOk))) out.push([0, `Parsel ${p.parsel}, ${b.name}`, 'Blok', go(null)]);
     if (want) b.floors.forEach(f => f.units.forEach(u => { if (String(u.number) === want) out.push([1, `Parsel ${p.parsel}, ${b.name}, daire ${u.number}`, u.type, go(u)]); }));
   }));
-  return out.length ? out.sort((a, b) => b[0] - a[0]).slice(0, 40).map(r => `<button type="button" class="e-row" onclick="${r[3]}"><span>${H(r[1])}</span><span class="r m">${H(r[2])}${IC.next}</span></button>`).join('') : '<div class="e-emp">Sonuç yok. Önce parsel, sonra blok ve daire numarasını deneyin.</div>';
+  const named = uiNameHits();
+  if (!out.length && !named.length) return `<div class="e-emp">Sonuç yok. ${uiNamesLoaded() ? 'Teslim alanın adını ya da parsel, blok ve daire numarasını deneyin.' : "Parsel, blok ve daire numarasını deneyin. Teslim alan adları henüz yüklenmemiş, bu yüzden isimle arama sonuç vermez."}</div>`;
+  return (out.length ? out.sort((a, b) => b[0] - a[0]).slice(0, 40).map(r => `<button type="button" class="e-row" onclick="${r[3]}"><span>${H(r[1])}</span><span class="r m">${H(r[2])}${IC.next}</span></button>`).join('') : '') + named.slice(0, 60).map(x => `<button type="button" class="e-row" onclick="${UI.pick ? 'uiOpenAdd' : 'uiGo'}('${jsArg(x.p.id)}','${jsArg(x.b.id)}','${jsArg(x.u.id)}')"><span style="min-width:0"><b style="overflow-wrap:anywhere">${H(x.name)}</b><span class="m" style="display:block;font-size:14px">Parsel ${H(x.p.parsel)}, ${H(x.b.name)}, daire ${H(x.u.number)}</span></span><span class="r m">${x.u.handoverDate ? H(formatDateTR(x.u.handoverDate)) : ''}${IC.next}</span></button>`).join('');
+}
+const uiNamesLoaded = () => generalProject().parcels.some(p => p.blocks.some(b => b.floors.some(f => f.units.some(u => u.buyerName))));
+// Teslim alan adıyla arama: yazılan her parça ad ya da soyadın başıyla eşleşmeli; "D1 mutlu" gibi blok, parsel veya daire no ile daraltılabilir
+function uiNameHits() {
+  const toks = (s) => uiFold(s).split(/[^\p{L}\p{N}]+/u).filter(Boolean), q = toks(UI.q).filter(x => !['parsel', 'daire', 'no', 'blok', 'p'].includes(x)), out = [];
+  if (!q.some(x => /^\p{L}{2,}$/u.test(x))) return out;
+  generalProject().parcels.forEach(p => p.blocks.forEach(b => b.floors.forEach(f => f.units.forEach(u => {
+    const name = buyerText(u); if (!name) return;
+    const words = toks(name), block = uiFold(b.name).replace(/[\s-]+/g, '');
+    const inName = (t) => words.some(w => w.startsWith(t));
+    if (q.some(t => /^\p{L}{2,}$/u.test(t) && inName(t)) && q.every(t => inName(t) || (/\d/.test(t) && (block.startsWith(t) || t === String(p.parsel) || t === String(u.number))))) out.push({ p, b, u, name });
+  }))));
+  return out.sort((x, y) => x.name.localeCompare(y.name, 'tr') || naturalSortStr(x.b.name, y.b.name) || naturalSortStr(x.u.number, y.u.number));
 }
 function uiRenderSearch(c) {
-  uiHead(UI.pick ? 'Hangi daire?' : 'Ara', UI.pick ? 'Eksik eklenecek daireyi bulun' : 'Blok veya daire', true);
-  c.innerHTML = `<div class="e e-list"><div class="e-pad"><label for="e-q" style="font-size:17px;font-weight:700;display:block;margin-bottom:7px">${UI.pick ? 'Eksik eklenecek daire' : 'Blok veya daire ara'}</label><input id="e-q" type="search" class="e-in" autocomplete="off" placeholder="11 D1 10" value="${H(UI.q)}" oninput="UI.q=this.value;document.getElementById('e-res').innerHTML=uiSearchHTML()"><div id="e-res" style="margin-top:12px">${uiSearchHTML()}</div></div></div>`;
+  uiHead(UI.pick ? 'Hangi daire?' : 'Ara', UI.pick ? 'Eksik eklenecek daireyi bulun' : 'İsim, blok veya daire', true);
+  c.innerHTML = `<div class="e e-list"><div class="e-pad"><label for="e-q" style="font-size:17px;font-weight:700;display:block;margin-bottom:7px">${UI.pick ? 'Eksik eklenecek daire' : 'İsim, blok veya daire ara'}</label><input id="e-q" type="search" class="e-in" autocomplete="off" placeholder="Ad soyad ya da 11 D1 10" value="${H(UI.q)}" oninput="UI.q=this.value;document.getElementById('e-res').innerHTML=uiSearchHTML()"><div id="e-res" style="margin-top:12px">${uiSearchHTML()}</div></div></div>`;
 }
 
 /* ---- Özet ve yönetim ---- */
