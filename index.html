@@ -2431,6 +2431,7 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
                 <span class="text-[11px] font-bold text-sky-900">Teslim Edilen Daireler</span>
                 <span class="text-sm font-black text-sky-800">${totalHandedOverAll} Adet <span class="text-[11px] font-bold">(%${handoverPercent})</span></span>
                 <button type="button" onclick="exportDailyHandoverExcel()" class="ml-2 px-2 py-1 rounded-md bg-sky-600 hover:bg-sky-700 text-white text-[10px] font-bold">Günlük Rapor (Excel)</button>
+                <button type="button" onclick="exportDailyHandoverPdf()" class="ml-1 px-2 py-1 rounded-md bg-[#005596] hover:bg-slate-800 text-white text-[10px] font-bold">Günlük Rapor (PDF)</button>
               </div>
               <div class="px-3 py-2 rounded-lg bg-white border border-slate-200 flex items-center justify-between">
                 <span class="text-[11px] font-semibold text-slate-500">Teslim Bekleyen</span>
@@ -6311,7 +6312,7 @@ function pdfSave(doc, fileName) {
     doc.text(`${PDF_PROJECT_LINE} • Şantiye Eksik & Teslim Takip • ${stamp}`, PDF_M.l, PDF_H - 12.5);
     doc.text(`Sayfa ${i} / ${n}`, PDF_W - PDF_M.r, PDF_H - 12.5, { align: 'right' });
   }
-  doc.save(fileName);
+  if (window.waDownload) waDownload(doc.output('blob'), fileName); else doc.save(fileName);
 }
 
 async function pdfRun(label, fn) {
@@ -6802,7 +6803,7 @@ function uiRenderHome(c, project) {
   const works = GW_ALL.map(w => { const v = block[w.key] || {}; return { t: w.item, s: v.na ? 'na' : v.s || '' }; }).sort((a, b) => ord.indexOf(a.s) - ord.indexOf(b.s));
   c.innerHTML = `<div class="e">
     <div class="e-hd"><div><h1>Genel ilerleme %${appl ? Math.round(done / appl * 100) : 0}</h1><p>${appl} iş kaleminden ${done} tanesi bitti, ${doing} tanesi sürüyor. ${opens} bekleyen eksik var, ${total} bölümün ${handed} tanesi teslim edildi.</p></div>
-      <div class="e-links"><button type="button" data-y class="e-b s d" onclick="exportForsasExcel()">Tutanak eksik listesi Excel</button><button type="button" class="e-b s" onclick="exportDailyHandoverExcel()">Günlük teslim raporu Excel</button><button type="button" class="e-b s" onclick="exportUnitStatusExcel()">Daire listesi Excel</button><button type="button" class="e-b s" onclick="exportAllDefectsPdf()">Eksikler PDF</button></div></div>
+      <div class="e-links"><button type="button" data-y class="e-b s d" onclick="exportForsasExcel()">Tutanak eksik listesi Excel</button><button type="button" data-y class="e-b s" onclick="exportForsasPdf()">Tutanak eksik listesi PDF</button><button type="button" class="e-b s" onclick="exportDailyHandoverExcel()">Günlük teslim raporu Excel</button><button type="button" class="e-b s" onclick="exportDailyHandoverPdf()">Günlük teslim raporu PDF</button><button type="button" class="e-b s" onclick="exportUnitStatusExcel()">Daire listesi Excel</button><button type="button" class="e-b s" onclick="exportUnitStatusPdf()">Daire listesi PDF</button><button type="button" class="e-b s" onclick="exportAllDefectsPdf()">Eksikler PDF</button></div></div>
     <div class="e-off"><section><h2 style="margin-bottom:12px">Parseller</h2>${parc}</section>
       <section class="e-mapc">${uiMapBlock(list, infos)}</section>
       <section><div class="m" style="font-size:15px">Parsel ${H(parcel.parsel)}, ${i.units} bölüm</div><div style="display:flex;justify-content:space-between;align-items:baseline"><h1 style="font-size:28px">${H(block.name)}</h1><b style="font-size:24px">%${i.gs.pct}</b></div>
@@ -6852,7 +6853,7 @@ function uiUnitHTML({ project, parcel, block, unit, floor }) {
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;font-size:15px">${s.n ? `<span class="e-tag">${s.n} eksik bekliyor</span>` : unit.checkedNoDefects ? `<span class="e-tag k">Eksik yok</span><span class="m">${H(unit.checkedBy || '')} ${H(formatDateTR(unit.checkedDate))}</span>` : `<span class="m">${unit.rooms.length} mahal, bekleyen eksik kaydı yok</span>`}${s.handed ? `<span class="e-tag" style="background:var(--c3);color:#fff">Teslim ${H(formatDateTR(unit.handoverDate))}</span>` : ''}${buyerText(unit) ? `<span style="overflow-wrap:anywhere"><span class="m">Teslim alan</span> <b>${H(buyerText(unit))}</b></span>` : ''}</div>
     ${unit.rooms.map(r => { const o = r.defects.filter(d => isOpenStatus(d.status)).length, t = r.defects.length; return `<button type="button" class="e-row" style="${o ? 'font-weight:700' : ''}" onclick="${t ? `uiGo(${pbu},'${jsArg(r.id)}')` : `uiOpenAdd(${pbu},'${jsArg(r.id)}')`}"><span>${H(r.name)}${r.area ? ` <span class="m" style="font-size:14px;font-weight:500">${String(r.area).replace('.', ',')} m²</span>` : ''}</span><span class="r">${o ? `<span class="e-tag">${o} eksik</span>` : t ? `<span class="m">${t} tamam</span>` : '<span class="m">Kayıt yok</span>'}${t ? IC.next : IC.plus}</span></button>`; }).join('')}
     ${UI.hand ? `<form id="e-hand" class="e-card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px" onsubmit="event.preventDefault();UI.hand=false;saveUnitHandoverDate(${ids})"><label for="unit-handover-date-input" style="font-size:17px;font-weight:700">Teslim tarihi</label>${s.n ? `<div style="font-size:15px">Dikkat: bu dairede ${s.n} bekleyen eksik var.</div>` : ''}<input class="e-in" type="date" required id="unit-handover-date-input" value="${H(unit.handoverDate || todayStr())}"><label for="unit-buyer-name" style="font-size:17px;font-weight:700">Teslim alan</label><textarea class="e-in" id="unit-buyer-name" rows="2" placeholder="Ad soyad">${H(unit.buyerName || '')}</textarea><label for="unit-buyer-phone" style="font-size:17px;font-weight:700">Telefon</label><textarea class="e-in" id="unit-buyer-phone" rows="1" inputmode="tel">${H(unit.buyerPhone || '')}</textarea>${unit.handoverDate ? `<div class="e-links"><button type="button" class="e-b s" onclick="clearUnitHandoverDate(${ids})">Teslimi kaldır</button></div>` : ''}</form>` : ''}
-    <div class="e-links" style="margin-top:16px">${s.handed ? `<button type="button" data-y class="e-b s d" onclick="exportForsasExcel()">Tutanak eksik listesi, Excel</button>` : ''}${s.n ? '' : `<button type="button" data-y class="e-b s" onclick="toggleCheckedNoDefects(${ids})">${unit.checkedNoDefects ? 'Eksik yok işaretini kaldır' : 'Kontrol ettim, eksik yok'}</button>`}${s.n ? `<button type="button" class="e-b s" onclick="uiCopyUnit(${pbu})">Eksikleri başka dairelere kopyala</button>` : ''}<button type="button" data-y class="e-b s" onclick="openReportForUnit('${jsArg(project.id)}','${jsArg(block.id)}','${jsArg(unit.id)}')">Teslim tutanağı</button><button type="button" data-y class="e-b s" onclick="openEditEntityModal({type:'unit',projectId:'${jsArg(project.id)}',parcelId:'${jsArg(parcel.id)}',blockId:'${jsArg(block.id)}',unitId:'${jsArg(unit.id)}'})">Daireyi düzenle</button><button type="button" data-y class="e-b s" onclick="uiManage()">Mahal ekle, çıkar</button></div></div>
+    <div class="e-links" style="margin-top:16px">${s.handed ? `<button type="button" data-y class="e-b s d" onclick="exportForsasExcel()">Tutanak eksik listesi, Excel</button><button type="button" data-y class="e-b s" onclick="exportForsasPdf()">Tutanak eksik listesi, PDF</button>` : ''}${s.n ? '' : `<button type="button" data-y class="e-b s" onclick="toggleCheckedNoDefects(${ids})">${unit.checkedNoDefects ? 'Eksik yok işaretini kaldır' : 'Kontrol ettim, eksik yok'}</button>`}${s.n ? `<button type="button" class="e-b s" onclick="uiCopyUnit(${pbu})">Eksikleri başka dairelere kopyala</button>` : ''}<button type="button" data-y class="e-b s" onclick="openReportForUnit('${jsArg(project.id)}','${jsArg(block.id)}','${jsArg(unit.id)}')">Teslim tutanağı</button><button type="button" class="e-b s" onclick="exportUnitTutanakExcel(${pbu})">Eksik tespit tutanağı, Excel</button><button type="button" class="e-b s" onclick="exportUnitTutanakPdf(${pbu})">Eksik tespit tutanağı, PDF</button><button type="button" data-y class="e-b s" onclick="openEditEntityModal({type:'unit',projectId:'${jsArg(project.id)}',parcelId:'${jsArg(parcel.id)}',blockId:'${jsArg(block.id)}',unitId:'${jsArg(unit.id)}'})">Daireyi düzenle</button><button type="button" data-y class="e-b s" onclick="uiManage()">Mahal ekle, çıkar</button></div></div>
     ${UI.hand ? `<div class="e-act e-2"><button type="button" data-y class="e-b" onclick="UI.hand=false;render()">Vazgeç</button><button type="submit" form="e-hand" data-y class="e-b d">Teslimi kaydet</button></div>` : `<div class="e-act e-2"><button type="button" class="e-b d" onclick="uiOpenAdd(${pbu})">${IC.plus}Eksik ekle</button><button type="button" data-y class="e-b" onclick="UI.hand=true;render();document.getElementById('unit-handover-date-input')?.scrollIntoView({block:'center'})">${s.handed ? 'Teslim bilgisi' : 'Teslim et'}</button></div>`}`;
 }
 
@@ -7697,6 +7698,93 @@ function exportForsasExcel() {
   } catch (e) { console.error('Tutanak Excel hatası:', e); showToast('Excel hazırlanamadı: ' + e.message, 'error'); }
 }
 
+/* ---- 76-daire-tutanagi.js ---- */
+// Tek daire için Emlak Konut "DAİRE EKSİK TESPİT TUTANAĞI" Excel'i: açık eksikler TALEP bölümüne,
+// tamamlanan/onaylanan eksikler YAPILAN ONARIM VE MÜDAHALELER bölümüne yazılır.
+// Biçim 21.12.2026'da yüklenen boş tutanak dosyasıdır (DT_TEMPLATE). 10'dan fazla madde olursa satır eklenir.
+const DT_TEMPLATE = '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';
+function dtUnitItems(unit) {
+  const open = [], done = [];
+  let lines;
+  try { lines = txUnitLines(unit, txIndex()); } catch (e) { lines = null; }
+  if (!lines) {
+    unit.rooms.forEach(room => room.defects.forEach(d => { const t = txDefectText(d, room, unit); if (t) (isDoneStatus(d.status) ? done : open).push(t); }));
+    return { open, done };
+  }
+  lines.forEach(runs => {
+    const red = runs.filter(r => !r[1]).map(r => r[0]).join('').replace(/\s+/g, ' ').trim();
+    const green = runs.filter(r => r[1]).map(r => r[0]).join('').replace(/\s+/g, ' ').trim();
+    if (red) open.push(red);
+    if (green) done.push(green);
+  });
+  return { open, done };
+}
+function dtWorkbook({ parcel, block, unit }) {
+  const files = XLSX.read(DT_TEMPLATE, { type: 'base64', bookFiles: true }).files, dec = new TextDecoder(), enc = new TextEncoder(), f = {};
+  Object.keys(files).forEach(k => {
+    if (k.endsWith('/') || !files[k]?.content) return;
+    f[k] = /\.(xml|rels)$/i.test(k) ? dec.decode(files[k].content) : files[k].content;
+  });
+  const S = 'xl/worksheets/sheet1.xml', ST = 'xl/styles.xml';
+  const X = (s) => String(s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const txt = (ref, s, t) => t ? `<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${X(t)}</t></is></c>` : `<c r="${ref}" s="${s}"/>`;
+  // Madde metinleri uzun olabileceği için satır kaydırmalı bir biçim eklenir (şablondaki 10 numaralı biçimin aynısı)
+  const xfCount = +f[ST].match(/<cellXfs count="(\d+)"/)[1], WRAP = xfCount;
+  f[ST] = f[ST].replace(/<cellXfs count="\d+">/, `<cellXfs count="${xfCount + 1}">`).replace('</cellXfs>', '<xf numFmtId="0" fontId="6" fillId="0" borderId="2" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="center" wrapText="1"/></xf></cellXfs>');
+  const { open, done } = dtUnitItems(unit);
+  const n1 = Math.max(10, open.length), n2 = Math.max(10, done.length), o1 = n1 - 10, o2 = o1 + n2 - 10;
+  const tplRows = {};
+  f[S].replace(/<row r="(\d+)"[^>]*>.*?<\/row>/gs, (m, r) => { tplRows[r] = m; return m; });
+  const shift = (xml, from, by) => by ? xml.replace(/(<row r=")(\d+)/, (m, a, r) => a + (+r + by)).replace(/(r="[A-Z]+)(\d+)"/g, (m, a, r) => `${a}${+r + by}"`) : xml;
+  const itemRows = (start, items, n, bFirst, cStyle) => Array.from({ length: n }, (_, i) => {
+    const r = start + i, t = items[i] || '', lines = t ? Math.ceil(t.length / 105) : 1, ht = Math.max(28.5, lines * 16 + 8).toFixed(2);
+    return `<row r="${r}" spans="2:10" ht="${ht}" customHeight="1">${i ? `<c r="B${r}" s="9"/>` : `<c r="B${r}" s="${bFirst}" t="s"><v>${bFirst === 9 ? 2 : 4}</v></c>`}<c r="C${r}" s="${cStyle}"><v>${i + 1}</v></c>${txt('D' + r, WRAP, t)}${['E', 'F', 'G', 'H'].map(c => `<c r="${c}${r}" s="${WRAP}"/>`).join('')}<c r="I${r}" s="11"/><c r="J${r}" s="12"/></row>`;
+  });
+  const fixCell = (row, ref, cellXml) => row.replace(new RegExp(`<c r="${ref}"[^>]*?(?:/>|>.*?</c>)`), cellXml);
+  const blk = txBlockLabel(parcel, block);
+  const now = new Date(), serial = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(1899, 11, 30)) / 864e5);
+  let r10 = tplRows[10], r11 = tplRows[11];
+  r10 = fixCell(r10, 'H10', txt('H10', 6, `${parcel.ada || ''} / ${parcel.parsel || ''}`));
+  r10 = fixCell(r10, 'J10', txt('J10', 6, `${blk} - ${unit.number}`));
+  r11 = fixCell(r11, 'J11', `<c r="J11" s="7"><v>${serial}</v></c>`);
+  const rows = [];
+  for (let r = 2; r <= 9; r++) rows.push(tplRows[r]);
+  rows.push(r10, r11);
+  rows.push(...itemRows(12, open, n1, 9, 2));
+  for (let r = 22; r <= 36; r++) rows.push(shift(tplRows[r], r, o1));
+  rows.push(...itemRows(37 + o1, done, n2, 8, 1));
+  for (let r = 47; r <= 60; r++) rows.push(shift(tplRows[r], r, o2));
+  const last = 60 + o2, merges = [
+    'E2:J9', 'B2:D10', 'C11:H11',
+    `B12:B${11 + n1}`, ...Array.from({ length: n1 }, (_, i) => `D${12 + i}:J${12 + i}`),
+    `B${22 + o1}:B${25 + o1}`, `C${22 + o1}:J${25 + o1}`, `B${26 + o1}:B${36 + o1}`, `C${26 + o1}:J${36 + o1}`,
+    `B${37 + o1}:B${36 + o1 + n2}`, ...Array.from({ length: n2 }, (_, i) => `D${37 + o1 + i}:J${37 + o1 + i}`),
+    `B${47 + o2}:J${55 + o2}`, `B${56 + o2}:F${60 + o2}`, `G${56 + o2}:J${60 + o2}`
+  ];
+  f[S] = f[S].replace(/<sheetData>.*<\/sheetData>/s, `<sheetData>${rows.join('')}</sheetData>`)
+    .replace(/<mergeCells count="\d+">.*?<\/mergeCells>/s, `<mergeCells count="${merges.length}">${merges.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>`)
+    .replace('<dimension ref="B2:J60"/>', `<dimension ref="B2:J${last}"/>`)
+    .replace(/topLeftCell="A4" /, '').replace(/<selection [^>]*\/>/, '<selection activeCell="B2" sqref="B2"/>');
+  // Uzun tutanaklar sayfa genişliğine sığdırılır, boyu birden çok sayfaya taşabilir
+  if (o2) f[S] = f[S].replace(/<pageSetup ([^>]*?)scale="\d+" /, '<pageSetup $1fitToHeight="0" ');
+  f['xl/workbook.xml'] = f['xl/workbook.xml'].replace('$B$2:$J$60', '$B$2:$J$' + last);
+  const zip = XLSX.CFB.utils.cfb_new({ root: 'R' });
+  Object.keys(f).forEach(k => XLSX.CFB.utils.cfb_add(zip, k, typeof f[k] === 'string' ? enc.encode(f[k]) : f[k]));
+  return { bytes: new Uint8Array(XLSX.CFB.write(zip, { type: 'array', fileType: 'zip', compression: true })), open: open.length, done: done.length, blk };
+}
+function exportUnitTutanakExcel(pid, bid, uid) {
+  const x = uiFind(pid, bid, uid);
+  if (!x.unit) return showToast('Daire bulunamadı.', 'error');
+  try {
+    const { bytes, open, done, blk } = dtWorkbook(x);
+    const safe = (s) => String(s).replace(/[\\/:*?"<>|]+/g, '-').trim();
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), a = document.createElement('a');
+    a.href = url; a.download = `DAİRE EKSİK TESPİT TUTANAK - P${safe(x.parcel.parsel)} ${safe(blk)} No ${safe(x.unit.number)} - ${todayFormattedTR()}.xlsx`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
+    showToast(`Tutanak indirildi: ${open} açık, ${done} tamamlanan eksik.`, 'success');
+  } catch (e) { console.error('Daire tutanağı hatası:', e); showToast('Tutanak hazırlanamadı: ' + e.message, 'error'); }
+}
+
 /* ---- Günlük teslim raporu (EKGYO günlük saha takip tablosu) ---- */
 // Biçim, 19.12.2026 tarihli "Merkez 16 5. Etap Forşaş - Günlük Teslim Raporu" dosyasının aynısıdır (GT_TEMPLATE).
 // Yalnızca K6-N6 (konut/ticari toplam ve günlük teslim) ile toplam satırlarının değerleri yazılır, dosya adına günün tarihi eklenir.
@@ -7749,6 +7837,180 @@ function exportDailyHandoverExcel() {
   } catch (e) { console.error('Günlük teslim raporu hatası:', e); showToast('Excel hazırlanamadı: ' + e.message, 'error'); }
 }
 
+/* ---- 78-excel-pdf-karsiliklari.js ---- */
+// PDF'i olmayan Excel çıktılarının PDF sürümleri: daire eksik tespit tutanağı, FORSAŞ tutanak eksik listesi, günlük teslim raporu.
+// Bu belgeler kendi resmî biçimlerinde olduğu için antetli altlık kullanılmaz; düz A4 sayfaya çizilir.
+const RED_RGB = [220, 0, 0], GREEN_RGB = [0, 140, 60];
+function pdfPlainDoc(orientation = 'portrait') {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation, compress: true });
+  doc.addFileToVFS('Roboto-Regular.ttf', PDF_FONT_REGULAR); doc.addFont('Roboto-Regular.ttf', 'Roboto', 'normal');
+  doc.addFileToVFS('Roboto-Bold.ttf', PDF_FONT_BOLD); doc.addFont('Roboto-Bold.ttf', 'Roboto', 'bold');
+  doc.setFont('Roboto', 'normal'); doc.setTextColor(0, 0, 0); doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.25);
+  return doc;
+}
+function pdfPlainSave(doc, name, pageNo = true) {
+  const n = doc.getNumberOfPages(), w = doc.internal.pageSize.getWidth(), h = doc.internal.pageSize.getHeight();
+  if (pageNo && n > 1) for (let i = 1; i <= n; i++) { doc.setPage(i); doc.setFont('Roboto', 'normal'); doc.setFontSize(7); doc.setTextColor(100, 116, 139); doc.text(`Sayfa ${i} / ${n}`, w - 10, h - 5, { align: 'right' }); }
+  if (window.waDownload) waDownload(doc.output('blob'), name); else doc.save(name);
+}
+// Kırmızı/yeşil parçalı metni hücreye çizer: autoTable metni beyaz basar (yükseklik hesabı için), renkli metin üstüne yazılır
+function pdfRunsCell(doc, data, items) {
+  if (!items?.length) return;
+  const c = data.cell, fs = c.styles.fontSize, lh = fs * doc.getLineHeightFactor() / doc.internal.scaleFactor;
+  const x0 = c.x + c.padding('left'); let y = c.y + c.padding('top');
+  const strs = items.map(runs => runs.map(r => r[0]).join(''));
+  let it = 0, off = 0;
+  doc.setFont('Roboto', c.styles.fontStyle === 'bold' ? 'bold' : 'normal'); doc.setFontSize(fs);
+  (c.text || []).forEach(line => {
+    const L = String(line).replace(/\s+$/, '');
+    if (L) {
+      let pos = it < strs.length ? strs[it].indexOf(L, off) : -1;
+      while (pos < 0 && it + 1 < strs.length) { it++; off = 0; pos = strs[it].indexOf(L); }
+      let x = x0;
+      if (pos < 0) { doc.setTextColor(...RED_RGB); doc.text(L, x, y, { baseline: 'top' }); }
+      else {
+        let at = 0;
+        items[it].forEach(([t, g]) => {
+          const s = Math.max(at, pos), e = Math.min(at + t.length, pos + L.length);
+          if (e > s) { const part = t.slice(s - at, e - at); doc.setTextColor(...(g ? GREEN_RGB : RED_RGB)); doc.text(part, x, y, { baseline: 'top' }); x += doc.getTextWidth(part); }
+          at += t.length;
+        });
+        off = pos + L.length;
+      }
+    }
+    y += lh;
+  });
+  doc.setTextColor(0, 0, 0);
+}
+
+/* ---- Daire eksik tespit tutanağı (PDF) ---- */
+let DT_LOGO = null;
+function dtLogo() {
+  if (DT_LOGO) return DT_LOGO;
+  const raw = XLSX.read(DT_TEMPLATE, { type: 'base64', bookFiles: true }).files['xl/media/image1.png'].content;
+  const u8 = raw instanceof Uint8Array ? raw : Uint8Array.from(typeof raw === 'string' ? Array.from(raw, ch => ch.charCodeAt(0) & 255) : raw);
+  let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return (DT_LOGO = 'data:image/png;base64,' + btoa(s));
+}
+function exportUnitTutanakPdf(pid, bid, uid) {
+  const x = uiFind(pid, bid, uid);
+  if (!x.unit) return showToast('Daire bulunamadı.', 'error');
+  pdfRun('Tutanak', () => {
+    const { parcel, block, unit } = x, { open, done } = dtUnitItems(unit), blk = txBlockLabel(parcel, block);
+    const doc = pdfPlainDoc('portrait'), L = 10, W = 190;
+    const box = (bx, by, bw, bh, text, o = {}) => {
+      doc.rect(bx, by, bw, bh);
+      if (!text) return;
+      doc.setFont('Roboto', o.bold === false ? 'normal' : 'bold'); doc.setFontSize(o.fs || 8.5);
+      const lines = doc.splitTextToSize(String(text), bw - 2), lh = (o.fs || 8.5) * 1.15 / doc.internal.scaleFactor;
+      doc.text(lines, bx + bw / 2, by + bh / 2 - (lines.length - 1) * lh / 2, { align: 'center', baseline: 'middle' });
+    };
+    // Üst bölüm: logo, TUTANAK, talep no / ada-parsel / daire no
+    let y = 10;
+    box(L, y, 62, 34, '');
+    const img = dtLogo(); doc.addImage(img, 'PNG', L + 8, y + 3, 46, 27.6);
+    box(L + 62, y, 128, 25, 'TUTANAK', { fs: 20 });
+    const ws = [12.3, 19.7, 28.6, 19.9, 19.9, 21.9].map(v => v / 122.3 * 128), vals = ['TALEP NO', '', 'ADA/PARSEL', `${parcel.ada || ''} / ${parcel.parsel || ''}`, 'DAİRE NO', `${blk} - ${unit.number}`];
+    let cx = L + 62; vals.forEach((v, i) => { box(cx, y + 25, ws[i], 9, v, { fs: i % 2 ? 10 : 8 }); cx += ws[i]; });
+    y += 34;
+    box(L, y, 42, 11, 'PROJE ADI'); box(L + 42, y, 98, 11, 'HATAY İLİ ANTAKYA İLÇESİ ODABAŞI MAHALLESİ DEPREM BÖLGESİ YENİLEME ALANLARI İNŞAATI İŞİ', { fs: 8 });
+    box(L + 140, y, 25, 11, 'TUTANAK TARİHİ', { fs: 7.5 }); box(L + 165, y, 25, 11, todayFormattedTR(), { fs: 9 });
+    y += 11;
+    const n1 = Math.max(10, open.length), n2 = Math.max(10, done.length), lab = { fontStyle: 'bold', halign: 'center', valign: 'middle', fontSize: 8.5 };
+    const items = (title, list, n) => Array.from({ length: n }, (_, i) => [...(i ? [] : [{ content: title, rowSpan: n, styles: lab }]), { content: String(i + 1), styles: { halign: 'center', fontStyle: 'bold' } }, list[i] || '']);
+    const body = [
+      ...items('TALEP', open, n1),
+      [{ content: 'TESPİT', styles: lab }, { content: '', colSpan: 2, styles: { minCellHeight: 14 } }],
+      [{ content: 'AÇIKLAMA', styles: lab }, { content: '', colSpan: 2, styles: { minCellHeight: 24 } }],
+      ...items('YAPILAN ONARIM VE MÜDAHALELER', done, n2),
+      [{ content: 'TALEPLERE İSTİNADEN YAPILAN MÜDAHALE SONUCUNDA SÖZ KONUSU EKSİĞİN ONARIMI YAPILMIŞ, ARIZASI GİDERİLMİŞTİR.', colSpan: 3, styles: { ...lab, fontSize: 8, minCellHeight: 14 } }]
+    ];
+    doc.autoTable({
+      startY: y, margin: { left: L, right: L, top: 10, bottom: 12 }, body, theme: 'grid',
+      columnStyles: { 0: { cellWidth: 42 }, 1: { cellWidth: 12 }, 2: { cellWidth: 136 } },
+      styles: { font: 'Roboto', fontSize: 9, cellPadding: 1.4, minCellHeight: 6.6, lineColor: [0, 0, 0], lineWidth: 0.25, textColor: [0, 0, 0], valign: 'middle', overflow: 'linebreak' },
+      rowPageBreak: 'avoid'
+    });
+    y = doc.lastAutoTable.finalY;
+    if (y + 26 > 287) { doc.addPage(); y = 10; }
+    box(L, y, 95, 26, ''); box(L + 95, y, 95, 26, '');
+    doc.setFont('Roboto', 'bold'); doc.setFontSize(8.5);
+    doc.text('TESLİM EDEN', L + 47.5, y + 5, { align: 'center' }); doc.text('TESLİM ALAN', L + 142.5, y + 5, { align: 'center' });
+    pdfPlainSave(doc, pdfFileName(`DAIRE EKSIK TESPIT TUTANAK - P${parcel.parsel} ${blk} No ${unit.number} - ${todayFormattedTR()}.pdf`));
+    showToast(`Tutanak PDF indirildi: ${open.length} açık, ${done.length} tamamlanan eksik.`, 'success');
+  });
+}
+
+/* ---- FORSAŞ tutanak eksik listesi (PDF) ---- */
+function exportForsasPdf() {
+  if (uiSaha()) return showToast('Bu işlem için yetkiniz yok.', 'error');
+  const { list, ix } = txHanded();
+  if (!list.length) return showToast('Teslim edilen daire yok.', 'error');
+  pdfRun('Tutanak eksik listesi', () => {
+    const doc = pdfPlainDoc('landscape'), shop = (x) => /dükkan|ticari|iş ?yeri|ofis/i.test(x.unit.type || '');
+    const parts = [['KONUT TUTANAK LİSTESİ', list.filter(x => !shop(x)), 'DAİREYE YERLEŞEN'], ['TİCARİ TUTANAK LİSTESİ', list.filter(shop), 'TİCARİYE YERLEŞEN']].filter(p => p[1].length);
+    parts.forEach(([title, items], pi) => {
+      if (pi) doc.addPage();
+      doc.setFont('Roboto', 'bold'); doc.setFontSize(12); doc.text(`FORSAŞ İNŞAAT ${title} - ${todayFormattedTR()}`, 148.5, 11, { align: 'center' });
+      doc.setFont('Roboto', 'normal'); doc.setFontSize(8); doc.text(PDF_PROJECT_LINE, 148.5, 15.5, { align: 'center' });
+      const runs = [];
+      const body = items.map((x, i) => {
+        const u = x.unit, lines = txUnitLines(u, ix);
+        runs.push(lines);
+        const kat = /zemin/i.test(x.floor.name) ? '0' : (String(x.floor.name).match(/\d+/) || [x.floor.name])[0];
+        return [i + 1, buyerClean(u.buyerName), x.parcel.parsel, txBlockLabel(x.parcel, x.block), kat, u.number, buyerClean(u.buyerPhone), u.handoverDate ? formatDateTR(u.handoverDate) : '', lines.map(l => l.map(r => r[0]).join('')).join('\n')];
+      });
+      doc.autoTable({
+        startY: 19, margin: { left: 8, right: 8, top: 10, bottom: 10 }, theme: 'grid',
+        head: [['SIRA NO', 'AD SOYAD', 'PROJE PARSEL NO', 'BLOK NO', 'KAT NO', 'DAİRE NO', 'İRTİBAT NUMARASI', 'TESLİM TARİHİ', 'DAİRE EKSİK LİSTESİ']], body,
+        styles: { font: 'Roboto', fontSize: 7.2, cellPadding: 1.3, lineColor: [0, 0, 0], lineWidth: 0.15, textColor: [0, 0, 0], valign: 'top', overflow: 'linebreak' },
+        headStyles: { fontStyle: 'bold', fillColor: [255, 255, 0], textColor: [0, 0, 0], halign: 'center', valign: 'middle', fontSize: 7 },
+        columnStyles: { 0: { cellWidth: 10, halign: 'center' }, 1: { cellWidth: 34 }, 2: { cellWidth: 15, halign: 'center' }, 3: { cellWidth: 20, halign: 'center' }, 4: { cellWidth: 10, halign: 'center' }, 5: { cellWidth: 11, halign: 'center' }, 6: { cellWidth: 25 }, 7: { cellWidth: 18, halign: 'center' }, 8: { cellWidth: 'auto' } },
+        didParseCell: (d) => { if (d.section === 'body' && d.column.index === 8) d.cell.styles.textColor = [255, 255, 255]; },
+        didDrawCell: (d) => { if (d.section === 'body' && d.column.index === 8) pdfRunsCell(doc, d, runs[d.row.index]); }
+      });
+    });
+    pdfPlainSave(doc, pdfFileName(`FORSAS INSAAT TUTANAK EKSIK LISTESI - ${todayFormattedTR()}.pdf`));
+    showToast(`${list.length} dairelik tutanak listesi PDF olarak indirildi.`, 'success');
+  });
+}
+
+/* ---- Günlük teslim raporu (PDF) ---- */
+function exportDailyHandoverPdf() {
+  pdfRun('Günlük teslim raporu', () => {
+    const day = todayStr(), [y, m, d] = day.split('-'), c = gtCounts(day);
+    const wb = XLSX.read(GT_TEMPLATE, { type: 'base64' }), ws = wb.Sheets[wb.SheetNames[0]];
+    const v = (ref) => { const x = ws[ref]; return x && x.v !== undefined && x.f === undefined ? x.v : ''; };
+    const num = (s) => typeof s === 'number' ? s : 0;
+    const row = { C: v('C6'), D: v('D6'), E: v('E6'), F: v('F6'), G: v('G6'), H: v('H6'), I: v('I6'), K: c.kt, L: c.kg, M: c.tt, N: c.tg, O: v('O6'), P: v('P6'), Q: v('Q6'), R: v('R6'), S: v('S6'), T: v('T6') };
+    row.J = num(row.G) + num(row.H) + num(row.I);
+    const cols = 'FGHIJKLMNOPQRST'.split('');
+    const doc = pdfPlainDoc('landscape');
+    doc.setFont('Roboto', 'bold'); doc.setFontSize(14); doc.text('GÜNLÜK SAHA TAKİP TABLOSU', 148.5, 14, { align: 'center' });
+    doc.setFont('Roboto', 'normal'); doc.setFontSize(9); doc.text(`Tarih: ${d}.${m}.${y}`, 287, 14, { align: 'right' });
+    const H2 = (t) => ({ content: t, rowSpan: 2 });
+    const body = [
+      [1, row.C, row.D, row.E, ...cols.map(k => row[k])],
+      [{ content: 'TOPLAM', colSpan: 4, styles: { fontStyle: 'bold', halign: 'center' } }, ...cols.map(k => row[k])],
+      [{ content: 'GENEL TOPLAM', colSpan: 9, styles: { fontStyle: 'bold', halign: 'center' } }, ...'KLMNOPQ'.split('').map(k => row[k]), { content: num(row.R) + num(row.S) + num(row.T), colSpan: 3 }]
+    ];
+    doc.autoTable({
+      startY: 20, margin: { left: 8, right: 8 }, theme: 'grid',
+      head: [
+        [H2('SIRA NO'), H2('BÖLGE'), H2('EKGYO PROJE ADI'), H2('YÜKLENİCİ'), H2('BLOK SAYISI'), H2('BAĞIMSIZ BÖLÜM SAYISI KONUT'), H2('BAĞIMSIZ BÖLÜM SAYISI TİCARET'), H2('BAĞIMSIZ BÖLÜM SAYISI OFİS'), H2('TOPLAM BAĞIMSIZ BÖLÜM SAYISI'), H2('TESLİM EDİLEN TOPLAM BB SAYISI (KONUT)'), H2('TESLİM EDİLEN GÜNLÜK BB SAYISI (KONUT)'), H2('TESLİM EDİLEN TOPLAM BB SAYISI (TİCARİ)'), H2('TESLİM EDİLEN GÜNLÜK BB SAYISI (TİCARİ)'), H2('TESLİM EDİLEN TOPLAM BB SAYISI (OFİS)'), H2('TESLİM EDİLEN GÜNLÜK BB SAYISI (OFİS)'), H2('TAŞINMA TUTANAĞI İMZALANAN BB SAYISI'), { content: 'OTURUM BAŞLAYAN BB SAYISI', colSpan: 3 }],
+        ['KONUT', 'TİCARİ', 'OFİS']
+      ],
+      body,
+      styles: { font: 'Roboto', fontSize: 7, cellPadding: 1.2, lineColor: [0, 0, 0], lineWidth: 0.2, textColor: [0, 0, 0], halign: 'center', valign: 'middle', overflow: 'linebreak' },
+      headStyles: { fontStyle: 'bold', fillColor: [217, 225, 242], textColor: [0, 0, 0], fontSize: 6.3 },
+      columnStyles: { 0: { cellWidth: 9 }, 1: { cellWidth: 16 }, 2: { cellWidth: 46 }, 3: { cellWidth: 34 } }
+    });
+    pdfPlainSave(doc, pdfFileName(`Merkez_16_5._Etap_Forsas_-Gunluk_Teslim_Raporu_${y}.${m}.${d}.pdf`));
+    showToast(`Günlük teslim raporu PDF indirildi: bugün ${c.kg} konut, ${c.tg} ticari; toplam ${c.kt} konut, ${c.tt} ticari.`, 'success');
+  });
+}
+
 /* ---- Blok sayfasında "Teslim" süzgeci seçilince liste ---- */
 function uiHandedList(parcel, block) {
   const list = txHanded().list.filter(x => x.block === block);
@@ -7756,7 +8018,7 @@ function uiHandedList(parcel, block) {
   const none = list.filter(x => !x.unit.buyerName).length;
   return `<div class="e-card" style="padding:4px 16px 14px"><h2 style="padding:12px 0 4px">Teslim edilen ${list.length} daire</h2>
     ${list.map(({ unit: u }) => `<button type="button" class="e-row" onclick="uiGo('${jsArg(parcel.id)}','${jsArg(block.id)}','${jsArg(u.id)}')"><span style="min-width:0"><b>Daire ${H(u.number)}</b><span class="m" style="display:block;font-size:14px;overflow-wrap:anywhere">${H(buyerText(u) || 'Teslim alan girilmemiş')}</span></span><span class="r">${u.handoverDate ? H(formatDateTR(u.handoverDate)) : 'Tarih yok'}${IC.next}</span></button>`).join('')}
-    <div class="e-links" data-y style="margin-top:12px">${none ? `<button type="button" class="e-b s" onclick="openExcelModal()">Adları tutanak Excel'inden al</button>` : ''}<button type="button" class="e-b s d" onclick="exportForsasExcel()">Tutanak eksik listesi, Excel</button><button type="button" class="e-b s" onclick="exportDailyHandoverExcel()">Günlük teslim raporu, Excel</button></div></div>`;
+    <div class="e-links" data-y style="margin-top:12px">${none ? `<button type="button" class="e-b s" onclick="openExcelModal()">Adları tutanak Excel'inden al</button>` : ''}<button type="button" class="e-b s d" onclick="exportForsasExcel()">Tutanak eksik listesi, Excel</button><button type="button" class="e-b s" onclick="exportForsasPdf()">Tutanak eksik listesi, PDF</button><button type="button" class="e-b s" onclick="exportDailyHandoverExcel()">Günlük teslim raporu, Excel</button><button type="button" class="e-b s" onclick="exportDailyHandoverPdf()">Günlük teslim raporu, PDF</button></div></div>`;
 }
 (function () { // saha mühendisi kullanamaz
   const base = commitBuyers;
@@ -7880,6 +8142,66 @@ handleLogin = async function (e) {
     else uiLoginError('Giriş yapılamadı: ' + err.message);
   } finally { go.disabled = false; go.textContent = 'Giriş yap'; }
 };
+</script>
+<script>
+/* ---- 77-whatsapp-paylas.js ---- */
+// Uygulamanın ürettiği her Excel ve PDF eskisi gibi iner; ayrıca altta "WhatsApp'ta paylaş" çubuğu çıkar.
+// Telefonda paylaşım ekranı açılır, oradan WhatsApp seçilir (tarayıcılar dosyayı doğrudan WhatsApp'a gönderemez).
+(function () {
+  const BLOBS = new Map(), MIME = { xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', pdf: 'application/pdf' };
+  const ext = (n) => (String(n).match(/\.(xlsx|pdf)$/i) || [])[1]?.toLowerCase();
+  const mkUrl = URL.createObjectURL.bind(URL);
+  URL.createObjectURL = function (o) { const u = mkUrl(o); if (o instanceof Blob) { BLOBS.set(u, o); setTimeout(() => BLOBS.delete(u), 120000); } return u; };
+  const aClick = HTMLAnchorElement.prototype.click;
+  HTMLAnchorElement.prototype.click = function () {
+    const r = aClick.apply(this, arguments);
+    try { const b = BLOBS.get(this.href), e = ext(this.download); if (b && e) waOffer(b, this.download); } catch (err) { console.warn(err); }
+    return r;
+  };
+  window.waDownload = function (blob, name) {
+    const url = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+  if (window.XLSX && XLSX.writeFile) {
+    const wf = XLSX.writeFile;
+    XLSX.writeFile = function (wb, name, opts) {
+      if (ext(name) !== 'xlsx') return wf.apply(this, arguments);
+      const data = XLSX.write(wb, Object.assign({}, opts, { bookType: 'xlsx', type: 'array' }));
+      waDownload(new Blob([data], { type: MIME.xlsx }), name);
+    };
+  }
+  let cur = null, timer = null;
+  const WA = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.3-.4.3-.4.7-1.4.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3z"/></svg>';
+  function waOffer(blob, name) {
+    cur = { blob: blob.type ? blob : new Blob([blob], { type: MIME[ext(name)] }), name };
+    let bar = document.getElementById('wa-bar');
+    if (!bar) {
+      bar = document.createElement('div'); bar.id = 'wa-bar'; bar.setAttribute('role', 'status');
+      bar.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:99999;width:min(560px,calc(100vw - 20px));background:#fff;border:1px solid #cbd5e1;border-radius:14px;box-shadow:0 10px 30px rgba(15,23,42,.25);padding:10px 10px 10px 14px;display:flex;align-items:center;gap:10px;font:500 14px/1.3 system-ui,sans-serif;color:#0f172a';
+      bar.innerHTML = `<span id="wa-name" style="flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></span><button type="button" id="wa-go" style="display:flex;align-items:center;gap:6px;background:#25D366;color:#fff;border:0;border-radius:10px;padding:10px 14px;font:700 15px system-ui,sans-serif;white-space:nowrap">${WA}WhatsApp'ta paylaş</button><button type="button" id="wa-x" aria-label="Kapat" style="background:none;border:0;font-size:22px;line-height:1;padding:4px 6px;color:#64748b">×</button>`;
+      document.body.appendChild(bar);
+      bar.querySelector('#wa-go').onclick = waShare;
+      bar.querySelector('#wa-x').onclick = waHide;
+    }
+    bar.querySelector('#wa-name').textContent = name;
+    bar.style.display = 'flex';
+    clearTimeout(timer); timer = setTimeout(waHide, 45000);
+  }
+  function waHide() { const bar = document.getElementById('wa-bar'); if (bar) bar.style.display = 'none'; clearTimeout(timer); }
+  async function waShare() {
+    if (!cur) return;
+    const file = new File([cur.blob], cur.name, { type: cur.blob.type || MIME[ext(cur.name)] });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); waHide(); }
+      catch (e) { if (e.name !== 'AbortError') showToast('Paylaşılamadı: ' + e.message, 'error'); }
+      return;
+    }
+    const mobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+    showToast(mobile ? 'Bu tarayıcı dosya paylaşmayı desteklemiyor. Dosya indirildi; WhatsApp\'ta ataç simgesinden ekleyebilirsiniz.' : 'Dosya indirildi. Açılan WhatsApp Web\'de sohbete ataç simgesiyle ekleyebilirsiniz.', 'info');
+    if (!mobile) window.open('https://web.whatsapp.com/', '_blank', 'noopener');
+  }
+})();
 </script>
 </body>
 </html>
