@@ -458,7 +458,6 @@ body{background:var(--bg)}
         <span class="br">Eksik ve Teslim Takip</span>
         <nav aria-label="Ana menü">
           <button type="button" class="main-tab-btn" data-tab="structure" onclick="uiHome()">Vaziyet</button>
-          <button type="button" class="main-tab-btn" data-tab="filter" onclick="switchMainTab('filter')">Eksikler</button>
           <button type="button" class="main-tab-btn" data-y data-tab="general" onclick="switchMainTab('general')">Genel işler</button>
           <button type="button" class="main-tab-btn" data-y data-tab="reports" onclick="switchMainTab('reports')">Raporlar</button>
           <button type="button" class="main-tab-btn" data-tab="more" onclick="switchMainTab('more')"><span data-y>Özet ve yönetim</span><span data-s>Diğer</span></button>
@@ -473,7 +472,6 @@ body{background:var(--bg)}
     </header>
     <nav class="e-tabs no-print" aria-label="Ana menü">
       <button type="button" class="main-tab-btn" data-tab="structure" onclick="uiHome()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Vaziyet</button>
-      <button type="button" class="main-tab-btn" data-tab="filter" onclick="switchMainTab('filter')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Eksikler</button>
       <button type="button" class="main-tab-btn" data-y data-tab="general" onclick="switchMainTab('general')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h14v17M3 21h18M9 8h2M13 8h2M9 12h2M13 12h2M10 21v-5h4v5"/></svg>Genel işler</button>
       <button type="button" class="main-tab-btn" data-y data-tab="reports" onclick="switchMainTab('reports')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg>Raporlar</button>
       <button type="button" class="main-tab-btn" data-tab="more" onclick="switchMainTab('more')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></svg>Diğer</button>
@@ -6597,7 +6595,6 @@ function exportGeneralPdf() {
    Eski düzenleme ekranları UI.manage açıkken olduğu gibi kullanılır. */
 const UI = { sel: null, add: null, manage: false, mode: 'is', pane: 'isler', filt: 'all', hand: false, lastUnit: null, lastWork: 'Boya', pick: false, q: '', scroll: {}, zoom: {}, key: '', limit: 60, f: { block: 'all', work: 'all', status: 'bekleyen', prio: 'all', q: '' }, bulk: false, picked: new Set(), undo: null, copy: null, from: null };
 try { Object.assign(UI, JSON.parse(localStorage.getItem('ui_yeni_v1')) || {}); } catch (e) {}
-if (!['is', 'teslim'].includes(UI.mode)) UI.mode = 'is'; // eski sürümde kayıtlı kalan 'eksik' görünümü
 const uiRemember = () => { try { localStorage.setItem('ui_yeni_v1', JSON.stringify({ sel: UI.sel, mode: UI.mode, pane: UI.pane, lastUnit: UI.lastUnit, lastWork: UI.lastWork })); } catch (e) {} };
 const uiMq = window.matchMedia('(min-width: 1100px)');
 const uiWide = () => uiMq.matches;
@@ -6678,6 +6675,7 @@ function uiBack() {
   if (activeTab === 'ara') { UI.pick = false; return switchMainTab(UI.prev || 'structure'); }
   if (activeTab === 'general') { generalSel = { parcelId: null, blockId: null }; return render(); }
   if (activeTab === 'users') return switchMainTab('more');
+  if (activeTab === 'filter') return UI.listBlock && nav.blockId ? uiGo(nav.parcelId, nav.blockId) : switchMainTab('more'); // liste bloktan açıldıysa bloğa döner
   if (UI.manage) { UI.manage = false; return switchMainTab('more'); }
   if (nav.roomId && UI.from) { const at = UI.from; switchMainTab('filter'); UI.limit = at.limit; uiListFill(); window.scrollTo(0, at.y); return; }
   if (nav.roomId) return uiGo(nav.parcelId, nav.blockId, nav.unitId);
@@ -6695,12 +6693,14 @@ switchMainTab = function (tab) {
 
 /* ---- Harita ---- */
 function uiPaint(i) {
+  if (UI.mode === 'eksik') return i.open === 0 ? ['#FFFFFF', ''] : [i.open < 10 ? '#FBD5BD' : '#F2762E', i.open];
   if (UI.mode === 'teslim') return [i.handed === 0 ? '#FFFFFF' : i.handed < i.units ? '#86AFC0' : '#1F6482', `${i.handed}/${i.units}`];
   if (i.gs.empty === GW_ALL.length) return ['#FFFFFF', ''];
   return [i.gs.pct >= 70 ? '#1F6482' : i.gs.pct >= 40 ? '#86AFC0' : '#D3E0E5', `%${i.gs.pct}`];
 }
 const UI_LEG = {
   is: [['#D3E0E5', '%40 altı'], ['#86AFC0', '%40–69'], ['#1F6482', '%70 ve üstü']],
+  eksik: [['#FFFFFF', 'Kayıt yok'], ['#FBD5BD', '1–9 eksik'], ['#F2762E', '10 ve üstü']],
   teslim: [['#FFFFFF', 'Teslim yok'], ['#86AFC0', 'Bir kısmı'], ['#1F6482', 'Tamamı']]
 };
 function uiMapHTML(list, infos) {
@@ -6765,7 +6765,7 @@ const uiSeg = (cur, opts, fn) => `<div class="e-seg">${opts.map(([v, t]) => `<bu
 function uiMode(v) { UI.mode = v; uiRemember(); render(); }
 function uiPane(v) { UI.pane = v; uiRemember(); render(); }
 const uiMapBlock = (list, infos) => `
-  <div class="e-mode">${uiSeg(UI.mode, [['is', 'İlerleme'], ['teslim', 'Teslim']], 'uiMode')}
+  <div class="e-mode">${uiSeg(UI.mode, [['is', 'İlerleme'], ['eksik', 'Eksikler'], ['teslim', 'Teslim']], 'uiMode')}
     <div class="e-leg">${UI_LEG[UI.mode].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div></div>
   <div class="e-mapw"><div class="e-map">${uiMapHTML(list, infos)}</div>
     <div class="e-zoom"><button type="button" aria-label="Yakınlaştır" onclick="uiZoom(.25)">+</button><button type="button" aria-label="Uzaklaştır" onclick="uiZoom(-.25)">−</button><button type="button" aria-label="Genişliğe sığdır" onclick="uiZoom(0)">${IC.fit}</button></div></div>`;
@@ -7034,7 +7034,7 @@ function uiF(k, v) { UI.f[k] = v; UI.limit = 60; UI.picked.clear(); document.act
 function uiQ(v) { UI.f.q = v; UI.limit = 60; UI.picked.clear(); uiListFill(); }
 
 /* ---- Toplu işaretleme ---- */
-function uiBulk(on, block) { UI.bulk = on; UI.picked.clear(); if (block) { activeTab = 'filter'; UI.f = { block, work: 'all', status: 'bekleyen', prio: 'all', q: '' }; UI.limit = 60; } render(); }
+function uiBulk(on, block) { UI.bulk = on; UI.picked.clear(); if (block) { UI.listBlock = true; activeTab = 'filter'; UI.f = { block, work: 'all', status: 'bekleyen', prio: 'all', q: '' }; UI.limit = 60; } render(); }
 function uiPickRow(id) { UI.picked.has(id) ? UI.picked.delete(id) : UI.picked.add(id); uiListFill(); }
 function uiPickAll() { const l = uiFiltered(); if (l.every(x => UI.picked.has(x.defect.id))) UI.picked.clear(); else l.forEach(x => UI.picked.add(x.defect.id)); uiListFill(); }
 const uiPicked = () => uiFiltered().filter(x => UI.picked.has(x.defect.id)); // yalnızca ekrandaki listede olanlar
@@ -7092,7 +7092,7 @@ function uiAddFromList() {
 function uiListFill() {
   const f = UI.f, l = uiFiltered(), sel = l.filter(x => UI.picked.has(x.defect.id)), n = sel.length, B = UI.bulk;
   const head = `${l.length} ${f.status === 'bekleyen' ? 'eksik bekliyor' : 'kayıt'}`;
-  uiHead(head, 'Eksikler'); document.getElementById('e-lh').textContent = head;
+  uiHead(head, 'Eksikler', true); document.getElementById('e-lh').textContent = head;
   const row = (x) => {
     const on = UI.picked.has(x.defect.id);
     return `<button type="button" class="e-row ${on ? 'on' : ''}" style="align-items:flex-start;padding:12px ${B ? 8 : 0}px" ${B ? `role="checkbox" aria-checked="${on}" onclick="uiPickRow('${jsArg(x.defect.id)}')"` : `onclick="uiGoFromList('${jsArg(x.parcelId)}','${jsArg(x.blockId)}','${jsArg(x.unitId)}','${jsArg(x.roomId)}')"`}>${B ? `<span class="e-box">${on ? uiI('<path d="M5 12.5l5 5L19 7"/>') : ''}</span>` : ''}<span style="min-width:0;flex:1"><b style="display:block;font-size:18px;line-height:1.25;overflow-wrap:anywhere">${H(x.defect.description)}</b><span class="m" style="display:block;font-size:15px;margin:3px 0 6px">P.${H(x.parsel)} ${H(x.blockName)}, daire ${H(x.unitNumber)}, ${H(x.roomName)}</span><span style="display:flex;gap:8px;align-items:center;font-size:14px;flex-wrap:wrap"><span class="e-tag ${x.defect.status === 'Açık' ? '' : x.defect.status === 'Yapılıyor' ? 'y' : 'k'}">${H(x.defect.status)}</span><b>${H(x.defect.workItem)}</b><span class="m">${H(formatDateTR(x.defect.date))}</span>${x.defect.photoIds?.length ? `<span class="m">${x.defect.photoIds.length} fotoğraf</span>` : ''}</span></span>${B ? '' : `<span class="r" style="align-self:center">${IC.next}</span>`}</button>`;
@@ -7162,14 +7162,14 @@ function uiRenderMore(c, project) {
   if (uiSaha()) {
     uiHead('Diğer', `${currentUser?.name || ''}, saha mühendisi`);
     const k = (t, fn) => `<button type="button" class="e-row" onclick="${fn}"><span>${t}</span><span class="r">${IC.next}</span></button>`;
-    c.innerHTML = `<div class="e e-list"><div class="e-pad"><h1 class="e-wide" style="margin-bottom:16px">Diğer</h1><div class="e-card" style="margin-bottom:16px;font-size:16px;line-height:1.4">Bu hesapla eksikleri görebilir ve yeni eksik ekleyebilirsiniz. Durum değiştirme ve onay yönetici hesaplarındadır.</div><div class="e-card" style="padding:4px 16px">${k('Eşitleme durumu', 'openSyncModal()')}${k('Telefona kur', 'openPwaModal()')}${k('Çıkış yap', 'handleLogout()')}</div></div></div>`;
+    c.innerHTML = `<div class="e e-list"><div class="e-pad"><h1 class="e-wide" style="margin-bottom:16px">Diğer</h1><div class="e-card" style="margin-bottom:16px;font-size:16px;line-height:1.4">Bu hesapla eksikleri görebilir ve yeni eksik ekleyebilirsiniz. Durum değiştirme ve onay yönetici hesaplarındadır.</div><div class="e-card" style="padding:4px 16px">${k('Eksik listesi', "UI.listBlock=false;switchMainTab('filter')")}${k('Eşitleme durumu', 'openSyncModal()')}${k('Telefona kur', 'openPwaModal()')}${k('Çıkış yap', 'handleLogout()')}</div></div></div>`;
     return;
   }
   uiHead('Özet ve yönetim', currentUser?.name || '');
   const b = (t, fn) => `<button type="button" class="e-row" onclick="${fn}"><span>${t}</span><span class="r">${IC.next}</span></button>`;
   c.innerHTML = `<div class="e e-list"><div class="e-pad"><h1 class="e-wide" style="margin-bottom:16px">Özet ve yönetim</h1>
     ${buildDashboardHTML(project).replaceAll('onclick="nav={', `onclick="activeTab='structure';UI.sel=null;nav={`)}
-    <div class="e-card" style="padding:4px 16px;margin-bottom:16px">${b('Raporlar: bütün Excel ve PDF çıktıları', "switchMainTab('reports')")}${b('Yedek dosyası', 'exportBackupJson()')}</div>
+    <div class="e-card" style="padding:4px 16px;margin-bottom:16px">${b('Eksik listesi: arama, filtre ve toplu işaretleme', "UI.listBlock=false;switchMainTab('filter')")}${b('Raporlar: bütün Excel ve PDF çıktıları', "switchMainTab('reports')")}${b('Yedek dosyası', 'exportBackupJson()')}</div>
     <div class="e-card" style="padding:4px 16px"><h2 style="padding:12px 0 4px">Yönetim</h2>${b('Parsel, blok ve daireleri düzenle', "nav={projectId:generalProject().id,parcelId:null,blockId:null,unitId:null,roomId:null};uiManage()")}${b("Excel'den liste yükle", 'openExcelModal()')}${b('Personel ve mahal listesi', "switchMainTab('users')")}${b('Eşitleme durumu', 'openSyncModal()')}${b('Telefona kur', 'openPwaModal()')}${b('Çıkış yap', 'handleLogout()')}</div></div></div>`;
 }
 
@@ -7184,7 +7184,7 @@ render = function () {
   if (!c) return;
   const project = generalProject();
   const key = [activeTab, UI.manage, nav.parcelId, nav.blockId, nav.unitId, nav.roomId, Boolean(UI.add), Boolean(UI.copy), generalSel.blockId].join('|');
-  const tab = ['ara'].includes(activeTab) ? UI.prev || 'structure' : activeTab === 'users' || UI.manage ? 'more' : activeTab;
+  const tab = ['ara'].includes(activeTab) ? (UI.prev === 'filter' ? 'more' : UI.prev || 'structure') : ['users', 'filter'].includes(activeTab) || UI.manage ? 'more' : activeTab;
   document.querySelectorAll('.main-tab-btn').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   const ids = ['def-desc', 'def-work', 'def-priority', 'def-status', 'def-date'], form = c.querySelector('form[data-room]');
   const draft = form && { room: form.dataset.room, v: ids.map(i => document.getElementById(i)?.value) };
@@ -7259,7 +7259,7 @@ window.addEventListener('popstate', () => {
   if (uiSkipPop) { uiSkipPop = false; return uiHistory(); }
   const open = uiOpenModal();
   if (open) uiModals[open]();
-  else if (!uiAtRoot()) { if (['filter', 'more', 'reports'].includes(activeTab) || (activeTab === 'general' && !generalSel.blockId)) uiHome(); else uiBack(); }
+  else if (!uiAtRoot()) { if (['more', 'reports'].includes(activeTab) || (activeTab === 'general' && !generalSel.blockId)) uiHome(); else uiBack(); }
   uiHistory();
 });
 </script>
