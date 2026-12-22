@@ -8039,6 +8039,7 @@ function uiTutanakAsk(pid, bid, uid) {
 }
 function uiRenderReports(c) {
   const R = [
+    ['Bilgi notu', 'Emlak Konut antetli; künye, vaziyet planı, teslim, eksikler ve genel işler, grafiklerle', '', 'exportBilgiNotuPdf()'],
     ['Teslim edilen daireler eksik listesi', 'Teslim edilen dairelerin eksik tespit tutanak listesi; açık eksikler kırmızı, bitenler yeşil', 'exportForsasExcel()', 'exportForsasPdf()'],
     ['Günlük teslim raporu', 'Günlük saha takip tablosu; bugün ve toplam teslim edilen konut ve ticari', 'exportDailyHandoverExcel()', 'exportDailyHandoverPdf()'],
     ['Daire durum listesi', 'Bütün bağımsız bölümlerin durumu, blok özetleriyle', 'exportUnitStatusExcel()', 'exportUnitStatusPdf()'],
@@ -8047,11 +8048,244 @@ function uiRenderReports(c) {
   ];
   c.innerHTML = `<div class="e e-list"><div class="e-pad"><h1 class="e-wide" style="margin-bottom:6px">Raporlar</h1>
     <p class="m" style="margin:0 0 16px;font-size:15px">Daire eksik tespit tutanağı her dairenin kendi sayfasındadır.</p>
-    <div class="e-card" style="padding:4px 16px;margin-bottom:20px">${R.map(([t, d, x, p], i) => `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 0;${i < R.length - 1 ? 'border-bottom:1px solid #e2e8f0' : ''}"><div style="flex:1 1 220px;min-width:0"><b style="font-size:17px">${t}</b><div class="m" style="font-size:14px;margin-top:2px;line-height:1.35">${d}</div></div><div style="display:flex;gap:8px"><button type="button" class="e-b s" onclick="${x}">Excel</button><button type="button" class="e-b s d" onclick="${p}">PDF</button></div></div>`).join('')}</div></div></div>
+    <div class="e-card" style="padding:4px 16px;margin-bottom:20px">${R.map(([t, d, x, p], i) => `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 0;${i < R.length - 1 ? 'border-bottom:1px solid #e2e8f0' : ''}"><div style="flex:1 1 220px;min-width:0"><b style="font-size:17px">${t}</b><div class="m" style="font-size:14px;margin-top:2px;line-height:1.35">${d}</div></div><div style="display:flex;gap:8px">${x ? `<button type="button" class="e-b s" onclick="${x}">Excel</button>` : ''}<button type="button" class="e-b s d" onclick="${p}">PDF</button></div></div>`).join('')}</div></div></div>
     <div id="e-rep-old" style="max-width:1040px;margin:0 auto;padding:0 16px 24px"></div>`;
   renderReportsView(c.querySelector('#e-rep-old'));
 }
 
+/* ---- 80-bilgi-notu.js ---- */
+// Emlak Konut antetli "Bilgi Notu": 1. sayfada vaziyet planı (genel işler ilerlemesi) ve özet; ardından teslim durumu,
+// teslim edilen dairelerdeki eksikler, genel işler (parsel ve blok) ve değerlendirme. Her basışta o anki verilerden hesaplanır.
+const BN_C = { ink: [16, 36, 46], dark: [31, 100, 130], mid: [134, 175, 192], light: [211, 224, 229], track: [236, 241, 243], orange: [242, 118, 46], gray: [100, 116, 139] };
+const BN_KUNYE = [
+  ['İDARE / ŞİRKET', 'EMLAK KONUT GYO A.Ş.'],
+  ['İŞİN ADI', 'HATAY ANTAKYA MERKEZ 16 5. ETAP KONUT VE TİCARET İNŞAATLARI İLE ALTYAPI VE ÇEVRE DÜZENLEME İŞİ'],
+  ['YÜKLENİCİ', 'FORSAŞ YAPI İNŞ. TAAH. MÜH. DIŞ TİC. PAZ. SAN. A.Ş.'],
+  ['İHALE TARİHİ', '26.12.2024', 1], ['SÖZLEŞME TARİHİ', '16.01.2025', 1], ['YER TESLİM TARİHİ', '17.01.2025', 1],
+  ['İŞİN SÜRESİ', '340 GÜN', 1], ['BİTİŞ TARİHİ', '22.12.2025', 1], ['SÖZLEŞME BEDELİ', '2.487.000.000,00 TL', 1],
+  ['ARSA ALANI', '50.525 m²', 1], ['TOPLAM İNŞAAT ALANI', '123.314,72 m²', 1]
+];
+const BN_DURUM = 'GEÇİCİ KABUL SÜRECİNDE', BN_HAZIRLAYAN = 'MÜCAHİD FURKAN SERDAR';
+function bnData() {
+  const project = generalProject(), today = todayStr(), dayMs = 864e5;
+  const iso = (v) => (typeof gtIso === 'function' ? gtIso(v) : String(v || '').slice(0, 10));
+  const days = (v) => { const d = iso(v); return d ? Math.max(0, Math.round((Date.parse(today) - Date.parse(d)) / dayMs)) : null; };
+  const shop = (u) => /dükkan|ticari|iş ?yeri|ofis/i.test(u.type || '');
+  const weekAgo = new Date(Date.parse(today) - 6 * dayMs).toISOString().slice(0, 10);
+  const T = { units: 0, konut: 0, ticari: 0, blocks: 0, handed: 0, hK: 0, hT: 0, hToday: 0, hWeek: 0, def: 0, closed: 0, open: 0, doing: 0, unitsOpen: 0, old30: 0, ages: [], works: new Map(), gDone: 0, gDoing: 0, gNot: 0, gAppl: 0 };
+  const parcels = [...project.parcels].sort((a, b) => naturalSortStr(a.parsel, b.parsel)).map(pa => {
+    const P = { parsel: pa.parsel, ada: pa.ada, blocks: [], units: 0, handed: 0, def: 0, closed: 0, open: 0, gDone: 0, gDoing: 0, gAppl: 0 };
+    [...pa.blocks].sort((a, b) => naturalSortStr(a.name, b.name)).forEach(b => {
+      T.blocks++;
+      const B = { name: txBlockLabel(pa, b), units: 0, handed: 0, def: 0, closed: 0, open: 0, unitsOpen: 0, oldest: 0, gs: generalStats(b) };
+      T.gDone += B.gs.done; T.gDoing += B.gs.doing; T.gNot += B.gs.notStarted + B.gs.empty; T.gAppl += B.gs.applicable;
+      P.gDone += B.gs.done; P.gDoing += B.gs.doing; P.gAppl += B.gs.applicable;
+      b.floors.forEach(f => f.units.forEach(u => {
+        B.units++; T.units++; shop(u) ? T.ticari++ : T.konut++;
+        const hd = String(u.handoverDate || '').trim();
+        if (!hd) return;
+        B.handed++; T.handed++; shop(u) ? T.hT++ : T.hK++;
+        const h = iso(hd); if (h === today) T.hToday++; if (h && h >= weekAgo && h <= today) T.hWeek++;
+        let uo = 0;
+        u.rooms.forEach(r => r.defects.forEach(d => {
+          B.def++; T.def++;
+          if (isOpenStatus(d.status)) {
+            uo++; B.open++; T.open++; if (d.status === 'Yapılıyor') T.doing++;
+            const a = days(d.date || hd); if (a !== null) { T.ages.push(a); if (a > 30) T.old30++; if (a > B.oldest) B.oldest = a; }
+            const w = d.workItem || 'Diğer'; T.works.set(w, (T.works.get(w) || 0) + 1);
+          } else { B.closed++; T.closed++; }
+        }));
+        if (uo) { B.unitsOpen++; T.unitsOpen++; }
+      }));
+      ['units', 'handed', 'def', 'closed', 'open'].forEach(k => { P[k] += B[k]; });
+      P.blocks.push(B);
+    });
+    return P;
+  });
+  T.gwItems = GW_ALL.map(w => { const c = { item: w.item, done: 0, doing: 0, not: 0 }; project.parcels.forEach(pa => pa.blocks.forEach(b => { const v = b[w.key] || {}; if (v.na) return; if (v.s === 'Tamamlandı') c.done++; else if (v.s === 'Devam') c.doing++; else c.not++; })); return c; });
+  T.avgAge = T.ages.length ? Math.round(T.ages.reduce((a, b) => a + b, 0) / T.ages.length) : 0;
+  return { project, parcels, T, today };
+}
+// Uygulamadaki vaziyet planı (İlerleme görünümü) resim olarak
+async function bnMapImage() {
+  const project = generalProject(), list = uiFoot(project), infos = new Map(list.map(x => [x.block.id, uiBlockInfo(x.block)]));
+  const keep = { mode: UI.mode, sel: UI.sel }; UI.mode = 'is'; UI.sel = null;
+  let svg; try { svg = uiMapHTML(list, infos); } finally { UI.mode = keep.mode; UI.sel = keep.sel; }
+  const vb = (svg.match(/viewBox="([^"]+)"/) || [, '28 22 780 1520'])[1].split(/\s+/).map(Number), k = 2;
+  const font = `<style>@font-face{font-family:R;src:url(data:font/ttf;base64,${PDF_FONT_REGULAR})}@font-face{font-family:R;font-weight:700;src:url(data:font/ttf;base64,${PDF_FONT_BOLD})}text{font-family:R}</style>`;
+  svg = svg.replace(/\son[a-z]+="[^"]*"/g, '').replace(/<svg [^>]*>/, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}" width="${vb[2] * k}" height="${vb[3] * k}">${font}`);
+  const img = new Image();
+  img.src = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try { await img.decode(); } finally { setTimeout(() => URL.revokeObjectURL(img.src), 1000); }
+  const cv = document.createElement('canvas'); cv.width = vb[2] * k; cv.height = vb[3] * k;
+  const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+  return { url: cv.toDataURL('image/jpeg', 0.92), ratio: vb[3] / vb[2] };
+}
+// Yatay çubuk grafik: rows = [{ label, segs: [[değer, renk], ...], right }]
+function bnBars(doc, rows, o = {}) {
+  const W = PDF_W - PDF_M.l - PDF_M.r, x0 = PDF_M.l + (o.labelW || 24), rw = o.rightW ?? 30, bw = (o.width || W) - (o.labelW || 24) - rw, h = o.h || 5, gap = o.gap ?? 2.4;
+  const max = o.max || Math.max(1, ...rows.map(r => r.segs.reduce((s, x) => s + x[0], 0)));
+  if (o.title) { pdfEnsure(doc, 10 + rows.length * (h + gap)); doc.setFont('Roboto', 'bold'); doc.setFontSize(8.8); doc.setTextColor(15, 23, 42); doc.text(o.title, PDF_M.l, doc.y + 3); doc.y += 6; }
+  rows.forEach(r => {
+    pdfEnsure(doc, h + gap);
+    doc.setFont('Roboto', r.bold ? 'bold' : 'normal'); doc.setFontSize(8); doc.setTextColor(15, 23, 42);
+    doc.text(String(r.label), x0 - 2, doc.y + h * 0.72, { align: 'right' });
+    doc.setFillColor(...BN_C.track); doc.rect(x0, doc.y, bw, h, 'F');
+    let x = x0; r.segs.forEach(([v, c]) => { const w = bw * v / max; if (w > 0) { doc.setFillColor(...c); doc.rect(x, doc.y, w, h, 'F'); x += w; } });
+    doc.setFont('Roboto', 'bold'); doc.setFontSize(7.8); doc.text(String(r.right || ''), x0 + bw + 2, doc.y + h * 0.72);
+    doc.y += h + gap;
+  });
+  if (o.legend) {
+    let lx = x0; doc.setFont('Roboto', 'normal'); doc.setFontSize(7.5); doc.setTextColor(...BN_C.gray);
+    o.legend.forEach(([c, t]) => { doc.setFillColor(...c); doc.rect(lx, doc.y + 0.4, 3, 3, 'F'); doc.text(t, lx + 4.2, doc.y + 3); lx += doc.getTextWidth(t) + 11; });
+    doc.y += 6;
+  }
+  doc.setTextColor(15, 23, 42); doc.y += 2;
+}
+function exportBilgiNotuPdf() {
+  if (uiSaha()) return showToast('Bu işlem için yetkiniz yok.', 'error');
+  pdfRun('Bilgi notu', async () => {
+    const { parcels, T } = bnData(), map = await bnMapImage(), doc = pdfNew(), W = PDF_W - PDF_M.l - PDF_M.r, tr = todayFormattedTR();
+    const pct = (a, b) => b ? `%${(a / b * 100).toFixed(1).replace('.', ',').replace(/,0$/, '')}` : '%0';
+    const n = (v) => Number(v || 0).toLocaleString('tr-TR');
+    doc.setProperties({ title: 'Bilgi Notu' });
+    const para = (t, o = {}) => {
+      doc.setFont('Roboto', o.bold ? 'bold' : 'normal'); doc.setFontSize(o.fs || 9.6); doc.setTextColor(15, 23, 42);
+      const lines = doc.splitTextToSize(t, W), lh = (o.fs || 9.6) * 1.45 / doc.internal.scaleFactor;
+      lines.forEach((l, i) => { pdfEnsure(doc, lh + 1); doc.text(l, PDF_M.l, doc.y + lh * 0.75, o.justify && i < lines.length - 1 ? { maxWidth: W, align: 'justify' } : undefined); doc.y += lh; });
+      doc.y += o.after ?? 2.4;
+    };
+    const head = (t, need = 30) => { pdfEnsure(doc, need); doc.y += 1.5; doc.setFont('Roboto', 'bold'); doc.setFontSize(10.5); doc.setTextColor(...PDF_NAVY); doc.text(t, PDF_M.l, doc.y + 4); doc.setDrawColor(...PDF_NAVY); doc.setLineWidth(0.35); doc.line(PDF_M.l, doc.y + 5.6, PDF_M.l + W, doc.y + 5.6); doc.y += 9; };
+    const table = (h, body, opts = {}) => pdfTable(doc, h, body, { styles: { font: 'Roboto', fontSize: 7.8, cellPadding: 1.3, lineColor: PDF_LINE, lineWidth: 0.12, textColor: [15, 23, 42], fillColor: false, valign: 'middle', overflow: 'linebreak', halign: 'center' }, headStyles: { font: 'Roboto', fontStyle: 'bold', fillColor: [226, 232, 240], textColor: [15, 23, 42], fontSize: 7.6, halign: 'center' }, ...opts });
+    const totRow = (cells) => cells.map(c => ({ content: c, styles: { fontStyle: 'bold', fillColor: [241, 245, 249] } }));
+
+    /* 1. sayfa: künye (Eksik Tespit Raporu'nun ilk sayfası düzeninde) */
+    doc.setFont('Roboto', 'bold'); doc.setFontSize(13.5); doc.setTextColor(...PDF_NAVY);
+    doc.text('HATAY ANTAKYA MERKEZ 16 5. ETAP BİLGİ NOTU', PDF_W / 2, doc.y + 8, { align: 'center' });
+    doc.setFont('Roboto', 'normal'); doc.setFontSize(9); doc.setTextColor(...BN_C.gray);
+    doc.text(tr, PDF_W / 2, doc.y + 13.5, { align: 'center' });
+    doc.y += 21;
+    const kunye = [...BN_KUNYE, ['BLOK SAYISI', `${n(T.blocks)} Adet`, 1], ['DAİRE SAYISI', `${n(T.konut)} Adet`, 1], ['DÜKKAN SAYISI', `${n(T.ticari)} Adet`, 1], ['BAĞIMSIZ BÖLÜM SAYISI', `${n(T.units)} Adet`, 1], ['PROJE DURUMU', BN_DURUM, 1]];
+    doc.autoTable({
+      startY: doc.y, margin: { left: PDF_M.l + 4, right: PDF_M.r + 4 }, theme: 'grid',
+      body: kunye.map(([k, v, b]) => [k, { content: v, styles: b ? { fontStyle: 'bold' } : {} }]),
+      styles: { font: 'Roboto', fontSize: 8.6, cellPadding: { top: 2.3, bottom: 2.3, left: 2.5, right: 2.5 }, lineColor: [120, 130, 150], lineWidth: 0.2, textColor: [15, 23, 42], fillColor: false, valign: 'middle' },
+      columnStyles: { 0: { fontStyle: 'bold', cellWidth: 68 } }
+    });
+    doc.y = doc.lastAutoTable.finalY + 7;
+    const hp = parcels.filter(P => P.handed);
+    const tesl = !T.handed ? 'Henüz teslim edilen bağımsız bölüm bulunmamaktadır.'
+      : hp.length === 1 ? `Teslimlerin tamamı Parsel ${hp[0].parsel} (${hp[0].blocks.filter(b => b.handed).map(b => b.name.split('/')[0]).join(', ')} blokları) kapsamında yapılmış olup bu parselde teslim oranı ${pct(hp[0].handed, hp[0].units)} seviyesindedir.`
+      : `Teslimlerin parsellere dağılımı: ${hp.map(P => `Parsel ${P.parsel} ${n(P.handed)} adet (${pct(P.handed, P.units)})`).join(', ')}.`;
+    doc.y -= 0; para(`Proje kapsamında ${parcels.length} adet parsel ve ${n(T.blocks)} blok yer almaktadır. Toplam ${n(T.units)} bağımsız bölümden ${n(T.konut)} adedi konut, ${n(T.ticari)} adedi ticaridir. İş geçici kabul sürecindedir. ${tr} tarihi itibarıyla ${n(T.hK)} konut ve ${n(T.hT)} ticari olmak üzere toplam ${n(T.handed)} bağımsız bölüm hak sahiplerine teslim edilmiştir; genel teslim oranı ${pct(T.handed, T.units)} seviyesindedir. ${tesl}`, { justify: true });
+    doc.addPage(); doc.y = PDF_M.t;
+
+    /* 2. sayfa: vaziyet ve özet */
+    doc.setFont('Roboto', 'bold'); doc.setFontSize(12); doc.setTextColor(...PDF_NAVY);
+    doc.text('VAZİYET PLANI VE GENEL DURUM', PDF_W / 2, doc.y + 4, { align: 'center' });
+    doc.y += 10;
+    const top = doc.y, mapH = PDF_H - PDF_M.b - 14 - top, mapW = mapH / map.ratio, mx = PDF_M.l;
+    doc.setDrawColor(...PDF_LINE); doc.setLineWidth(0.2); doc.rect(mx, top, mapW, mapH);
+    doc.addImage(map.url, 'JPEG', mx + 0.3, top + 0.3, mapW - 0.6, mapH - 0.6, 'vaziyet', 'FAST');
+    doc.setFont('Roboto', 'bold'); doc.setFontSize(8.5); doc.setTextColor(15, 23, 42); doc.text('Vaziyet planı, genel işler ilerlemesi', mx, top + mapH + 5);
+    let lx = mx; doc.setFont('Roboto', 'normal'); doc.setFontSize(7.5);
+    [[[211, 224, 229], '%40 altı'], [[134, 175, 192], '%40–69'], [[31, 100, 130], '%70 ve üstü'], [[255, 255, 255], 'Girilmedi']].forEach(([c, t]) => { doc.setFillColor(...c); doc.setDrawColor(...BN_C.ink); doc.setLineWidth(0.15); doc.rect(lx, top + mapH + 7.4, 3, 3, 'FD'); doc.text(t, lx + 4.2, top + mapH + 10); lx += doc.getTextWidth(t) + 10; });
+    // sağ sütun: özet kutuları
+    const rx = mx + mapW + 7, rw = PDF_W - PDF_M.r - rx;
+    let ry = top;
+    const card = (big, label, sub, color = BN_C.ink) => {
+      doc.setFillColor(244, 247, 249); doc.setDrawColor(...PDF_LINE); doc.setLineWidth(0.15); doc.rect(rx, ry, rw, 20, 'FD');
+      doc.setFillColor(...color); doc.rect(rx, ry, 1.4, 20, 'F');
+      doc.setFont('Roboto', 'normal'); doc.setFontSize(7.8); doc.setTextColor(...BN_C.gray); doc.text(label, rx + 4.5, ry + 5.2);
+      doc.setFont('Roboto', 'bold'); doc.setFontSize(16); doc.setTextColor(...color); doc.text(big, rx + 4.5, ry + 13);
+      doc.setFont('Roboto', 'normal'); doc.setFontSize(7.4); doc.setTextColor(...BN_C.gray); doc.text(doc.splitTextToSize(sub, rw - 7)[0], rx + 4.5, ry + 17.6);
+      ry += 23;
+    };
+    card(`%${T.gAppl ? Math.round(T.gDone / T.gAppl * 100) : 0}`, 'Genel işler ilerlemesi', `${n(T.gAppl)} iş kaleminden ${n(T.gDone)} bitti, ${n(T.gDoing)} sürüyor`, BN_C.dark);
+    card(n(T.units), 'Bağımsız bölüm', `${n(T.konut)} konut, ${n(T.ticari)} ticari, ${n(T.blocks)} blok`);
+    card(`${n(T.handed)}  ${pct(T.handed, T.units)}`, 'Teslim edilen', `Son 7 günde ${n(T.hWeek)}, bugün ${n(T.hToday)} teslim`, BN_C.dark);
+    card(n(T.open), 'Teslim edilen dairelerde açık eksik', `${n(T.unitsOpen)} dairede; ${n(T.closed)} eksik giderildi`, BN_C.orange);
+    // parsel ilerlemesi
+    ry += 2; doc.setFont('Roboto', 'bold'); doc.setFontSize(8.8); doc.setTextColor(15, 23, 42); doc.text('Parsellere göre genel işler', rx, ry + 3); ry += 7;
+    const pbw = rw - 25;
+    parcels.forEach(P => {
+      const a = P.gAppl || 1;
+      doc.setFont('Roboto', 'normal'); doc.setFontSize(7.8); doc.setTextColor(15, 23, 42); doc.text(`Parsel ${P.parsel}`, rx, ry + 3.4);
+      doc.setFillColor(...BN_C.track); doc.rect(rx + 14, ry, pbw - 2, 4.4, 'F');
+      doc.setFillColor(...BN_C.dark); doc.rect(rx + 14, ry, (pbw - 2) * P.gDone / a, 4.4, 'F');
+      doc.setFillColor(...BN_C.mid); doc.rect(rx + 14 + (pbw - 2) * P.gDone / a, ry, (pbw - 2) * P.gDoing / a, 4.4, 'F');
+      doc.setFont('Roboto', 'bold'); doc.text(`%${P.gAppl ? Math.round(P.gDone / P.gAppl * 100) : 0}`, PDF_W - PDF_M.r, ry + 3.4, { align: 'right' });
+      ry += 6.6;
+    });
+    doc.setFont('Roboto', 'normal'); doc.setFontSize(7.2); doc.setTextColor(...BN_C.gray);
+    doc.setFillColor(...BN_C.dark); doc.rect(rx + 14, ry + 0.5, 3, 3, 'F'); doc.text('Biten', rx + 18.2, ry + 3);
+    doc.setFillColor(...BN_C.mid); doc.rect(rx + 31, ry + 0.5, 3, 3, 'F'); doc.text('Süren', rx + 35.2, ry + 3);
+    doc.addPage(); doc.y = PDF_M.t;
+
+    /* 1. Teslim durumu */
+    head('1. TESLİM DURUMU');
+    para(`${tr} itibarıyla ${n(T.units)} bağımsız bölümün ${n(T.handed)} adedi (${pct(T.handed, T.units)}) hak sahiplerine teslim edilmiştir. Teslim edilenlerin ${n(T.hK)} adedi konut, ${n(T.hT)} adedi ticari bölümdür. Son 7 günde ${n(T.hWeek)}, bugün ${n(T.hToday)} bağımsız bölüm teslim edilmiştir; teslim edilecek ${n(T.units - T.handed)} bağımsız bölüm kalmıştır.`, { justify: true });
+    bnBars(doc, parcels.map(P => ({ label: `Parsel ${P.parsel}`, segs: [[P.handed, BN_C.dark], [P.units - P.handed, BN_C.light]], right: `${n(P.handed)}/${n(P.units)}  ${pct(P.handed, P.units)}` })),
+      { title: 'Parsellere göre teslim edilen bağımsız bölümler', rightW: 32, legend: [[BN_C.dark, 'Teslim edilen'], [BN_C.light, 'Teslim edilecek']] });
+
+    /* 2. Eksikler */
+    head('2. TESLİM EDİLEN BAĞIMSIZ BÖLÜMLERDEKİ EKSİKLER');
+    para(`Teslim edilen ${n(T.handed)} bağımsız bölümde toplam ${n(T.def)} eksik tespit edilmiştir. Bunların ${n(T.closed)} adedi (${pct(T.closed, T.def)}) giderilmiş, ${n(T.open)} adedi (${pct(T.open, T.def)}) henüz giderilmemiştir${T.doing ? `; açık eksiklerin ${n(T.doing)} adedinde çalışma sürmektedir` : ''}. Açık eksik bulunan bağımsız bölüm sayısı ${n(T.unitsOpen)} adettir.${T.ages.length ? ` Açık eksikler ortalama ${n(T.avgAge)} gündür beklemekte olup ${n(T.old30)} adedi 30 günü aşmıştır.` : ''}`, { justify: true });
+    const withDef = parcels.filter(P => P.def);
+    if (withDef.length) bnBars(doc, withDef.map(P => ({ label: `Parsel ${P.parsel}`, segs: [[P.closed, BN_C.dark], [P.open, BN_C.orange]], right: `${n(P.open)} açık / ${n(P.def)}` })),
+      { title: 'Parsellere göre giderilen ve açık eksikler', rightW: 32, legend: [[BN_C.dark, 'Giderilen'], [BN_C.orange, 'Açık']] });
+    const bRows = parcels.flatMap(P => P.blocks.filter(b => b.handed).map(b => [`P${P.parsel} ${b.name}`, n(b.handed), n(b.def), n(b.closed), n(b.open), n(b.unitsOpen), b.open ? n(b.oldest) : '-']));
+    if (bRows.length) {
+      pdfEnsure(doc, 30);
+      table(['Blok', 'Teslim edilen', 'Tespit edilen eksik', 'Giderilen', 'Açık', 'Açık eksikli BB', 'En eski açık (gün)'], [...bRows, totRow(['TOPLAM', n(T.handed), n(T.def), n(T.closed), n(T.open), n(T.unitsOpen), T.ages.length ? n(Math.max(...T.ages)) : '-'])], {
+        columnStyles: { 0: { halign: 'left' } },
+        didParseCell: (d) => { if (d.section === 'body' && d.column.index === 4 && d.row.raw[4] !== '0' && !d.row.raw[0]?.content) { d.cell.styles.textColor = [190, 18, 60]; d.cell.styles.fontStyle = 'bold'; } }
+      });
+    }
+    const works = [...T.works].sort((a, b) => b[1] - a[1]);
+    if (works.length) {
+      const topW = works.slice(0, 10), rest = works.slice(10).reduce((s, w) => s + w[1], 0);
+      if (rest) topW.push(['Diğer iş kalemleri', rest]);
+      bnBars(doc, topW.map(([w, c]) => ({ label: w.length > 30 ? w.slice(0, 29) + '…' : w, segs: [[c, BN_C.orange]], right: `${n(c)}  ${pct(c, T.open)}` })), { title: 'Açık eksiklerin iş kalemlerine göre dağılımı', labelW: 52, rightW: 24, h: 4.4, gap: 2 });
+    }
+
+    /* 3. Genel işler */
+    head('3. GENEL İŞLER İLERLEMESİ', 60);
+    const pp = parcels.map(P => `Parsel ${P.parsel} ${P.gAppl ? '%' + Math.round(P.gDone / P.gAppl * 100) : '(girilmedi)'}`);
+    para(`Bloklarda takip edilen genel iş kalemlerinin ${n(T.gAppl)} adedinden ${n(T.gDone)} adedi (${pct(T.gDone, T.gAppl)}) tamamlanmış, ${n(T.gDoing)} adedinde çalışma sürmekte, ${n(T.gNot)} adedine henüz başlanmamıştır. Parsellere göre ilerleme: ${pp.join(', ')}.`, { justify: true });
+    bnBars(doc, parcels.map(P => ({ label: `Parsel ${P.parsel}`, segs: [[P.gDone, BN_C.dark], [P.gDoing, BN_C.mid], [P.gAppl - P.gDone - P.gDoing, BN_C.light]], right: `%${P.gAppl ? Math.round(P.gDone / P.gAppl * 100) : 0}` })),
+      { title: 'Parsellere göre genel işler', rightW: 14, legend: [[BN_C.dark, 'Tamamlanan'], [BN_C.mid, 'Devam eden'], [BN_C.light, 'Başlanmamış']] });
+    table(['Parsel', 'Blok', 'İş kalemi', 'Tamamlanan', 'Devam eden', 'Başlanmamış', 'İlerleme'], [...parcels.map(P => [`Parsel ${P.parsel}`, P.blocks.length, n(P.gAppl), n(P.gDone), n(P.gDoing), n(P.gAppl - P.gDone - P.gDoing), pct(P.gDone, P.gAppl)]), totRow(['TOPLAM', T.blocks, n(T.gAppl), n(T.gDone), n(T.gDoing), n(T.gAppl - T.gDone - T.gDoing), pct(T.gDone, T.gAppl)])], { columnStyles: { 0: { halign: 'left' } } });
+    const notStarted = T.gwItems.filter(c => c.not).sort((a, b) => b.not - a.not || a.done - b.done).slice(0, 12);
+    if (notStarted.length) {
+      pdfEnsure(doc, 26 + notStarted.length * 5.4);
+      doc.setFont('Roboto', 'bold'); doc.setFontSize(8.8); doc.setTextColor(15, 23, 42); doc.text('Başlanmamış imalatların yoğunlaştığı kalemler', PDF_M.l, doc.y + 3); doc.y += 5;
+      table(['İş kalemi', 'Tamamlandı', 'Devam', 'Başlanmadı'], notStarted.map(c => [c.item, n(c.done), n(c.doing), n(c.not)]), {
+        margin: { left: PDF_M.l, right: PDF_M.r + 60, top: PDF_M.t, bottom: PDF_M.b }, columnStyles: { 0: { halign: 'left', cellWidth: 56 } },
+        didParseCell: (d) => { if (d.section === 'body' && d.column.index === 3) { d.cell.styles.textColor = [190, 18, 60]; d.cell.styles.fontStyle = 'bold'; } }
+      });
+      doc.y -= 2.5; doc.setFont('Roboto', 'normal'); doc.setFontSize(7.4); doc.setTextColor(...BN_C.gray); doc.text(`Tablodaki değerler blok sayısıdır (toplam ${n(T.blocks)} blok).`, PDF_M.l, doc.y + 1.5); doc.y += 6;
+    }
+    pdfEnsure(doc, 30);
+    table(['Blok', 'İş kalemi', 'Tamamlanan', 'Devam eden', 'Başlanmamış', 'İlerleme'], parcels.flatMap(P => P.blocks.map(b => [`P${P.parsel} ${b.name}`, n(b.gs.applicable), n(b.gs.done), n(b.gs.doing), n(b.gs.notStarted + b.gs.empty), `%${b.gs.pct}`])), { columnStyles: { 0: { halign: 'left' } } });
+
+    /* 4. Değerlendirme */
+    head('4. DEĞERLENDİRME VE TALEP', 50);
+    para(`Teslim edilen bağımsız bölümlerde tespit edilen ${n(T.def)} eksikten ${n(T.open)} adedi (${pct(T.open, T.def)}) henüz giderilmemiş olup ${n(T.unitsOpen)} bağımsız bölümde açık eksik bulunmaktadır.${T.old30 ? ` Açık eksiklerin ${n(T.old30)} adedi 30 günü aşkın süredir beklemektedir.` : ''} Teslim sonrası eksiklerin uzun süre kapanmaması hak sahiplerinin memnuniyetini olumsuz etkilemekte ve yeni şikâyetlere yol açmaktadır.`, { justify: true });
+    para('Bu nedenle, teslim edilen bağımsız bölümlerdeki eksiklerin hızla giderilebilmesi için yüklenici firmanın geri dönüş (eksik giderme) ekiplerinin sayısının artırılması ve eksik giderme çalışmalarının haftalık olarak raporlanması hususunun yükleniciye bildirilmesi gerekmektedir.', { justify: true });
+    para('Bilgilerinize arz ederim.', { after: 10 });
+    pdfEnsure(doc, 22);
+    doc.setFont('Roboto', 'bold'); doc.setFontSize(9.5); doc.setTextColor(15, 23, 42);
+    const sx = PDF_W - PDF_M.r - 30;
+    doc.text('Hazırlayan', sx, doc.y, { align: 'center' });
+    doc.setFont('Roboto', 'normal');
+    doc.text(BN_HAZIRLAYAN, sx, doc.y + 6, { align: 'center' });
+    doc.text('İnşaat Mühendisi', sx, doc.y + 11, { align: 'center' });
+    doc.y += 16;
+    pdfSave(doc, `Merkez_16_5._Etap_Bilgi_Notu_${tr}.pdf`);
+    showToast('Bilgi notu PDF olarak indirildi.', 'success');
+  });
+}
 /* ---- Blok sayfasında "Teslim" süzgeci seçilince liste ---- */
 function uiHandedList(parcel, block) {
   const list = txHanded().list.filter(x => x.block === block);
