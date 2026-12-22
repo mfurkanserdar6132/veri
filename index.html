@@ -472,7 +472,7 @@ body{background:var(--bg)}
       </div>
     </header>
     <nav class="e-tabs no-print" aria-label="Ana menü">
-      <button type="button" class="main-tab-btn" data-tab="structure" onclick="uiHome()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Harita</button>
+      <button type="button" class="main-tab-btn" data-tab="structure" onclick="uiHome()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Vaziyet</button>
       <button type="button" class="main-tab-btn" data-tab="filter" onclick="switchMainTab('filter')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Eksikler</button>
       <button type="button" class="main-tab-btn" data-y data-tab="general" onclick="switchMainTab('general')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h14v17M3 21h18M9 8h2M13 8h2M9 12h2M13 12h2M10 21v-5h4v5"/></svg>Genel işler</button>
       <button type="button" class="main-tab-btn" data-y data-tab="reports" onclick="switchMainTab('reports')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg>Raporlar</button>
@@ -6597,6 +6597,7 @@ function exportGeneralPdf() {
    Eski düzenleme ekranları UI.manage açıkken olduğu gibi kullanılır. */
 const UI = { sel: null, add: null, manage: false, mode: 'is', pane: 'isler', filt: 'all', hand: false, lastUnit: null, lastWork: 'Boya', pick: false, q: '', scroll: {}, zoom: {}, key: '', limit: 60, f: { block: 'all', work: 'all', status: 'bekleyen', prio: 'all', q: '' }, bulk: false, picked: new Set(), undo: null, copy: null, from: null };
 try { Object.assign(UI, JSON.parse(localStorage.getItem('ui_yeni_v1')) || {}); } catch (e) {}
+if (!['is', 'teslim'].includes(UI.mode)) UI.mode = 'is'; // eski sürümde kayıtlı kalan 'eksik' görünümü
 const uiRemember = () => { try { localStorage.setItem('ui_yeni_v1', JSON.stringify({ sel: UI.sel, mode: UI.mode, pane: UI.pane, lastUnit: UI.lastUnit, lastWork: UI.lastWork })); } catch (e) {} };
 const uiMq = window.matchMedia('(min-width: 1100px)');
 const uiWide = () => uiMq.matches;
@@ -6694,14 +6695,12 @@ switchMainTab = function (tab) {
 
 /* ---- Harita ---- */
 function uiPaint(i) {
-  if (UI.mode === 'eksik') return i.open === 0 ? ['#FFFFFF', ''] : [i.open < 10 ? '#FBD5BD' : '#F2762E', i.open];
   if (UI.mode === 'teslim') return [i.handed === 0 ? '#FFFFFF' : i.handed < i.units ? '#86AFC0' : '#1F6482', `${i.handed}/${i.units}`];
   if (i.gs.empty === GW_ALL.length) return ['#FFFFFF', ''];
   return [i.gs.pct >= 70 ? '#1F6482' : i.gs.pct >= 40 ? '#86AFC0' : '#D3E0E5', `%${i.gs.pct}`];
 }
 const UI_LEG = {
   is: [['#D3E0E5', '%40 altı'], ['#86AFC0', '%40–69'], ['#1F6482', '%70 ve üstü']],
-  eksik: [['#FFFFFF', 'Kayıt yok'], ['#FBD5BD', '1–9 eksik'], ['#F2762E', '10 ve üstü']],
   teslim: [['#FFFFFF', 'Teslim yok'], ['#86AFC0', 'Bir kısmı'], ['#1F6482', 'Tamamı']]
 };
 function uiMapHTML(list, infos) {
@@ -6766,7 +6765,7 @@ const uiSeg = (cur, opts, fn) => `<div class="e-seg">${opts.map(([v, t]) => `<bu
 function uiMode(v) { UI.mode = v; uiRemember(); render(); }
 function uiPane(v) { UI.pane = v; uiRemember(); render(); }
 const uiMapBlock = (list, infos) => `
-  <div class="e-mode">${uiSeg(UI.mode, [['is', 'İlerleme'], ['eksik', 'Eksikler'], ['teslim', 'Teslim']], 'uiMode')}
+  <div class="e-mode">${uiSeg(UI.mode, [['is', 'İlerleme'], ['teslim', 'Teslim']], 'uiMode')}
     <div class="e-leg">${UI_LEG[UI.mode].map(([c, t]) => `<span><i style="background:${c}"></i>${t}</span>`).join('')}</div></div>
   <div class="e-mapw"><div class="e-map">${uiMapHTML(list, infos)}</div>
     <div class="e-zoom"><button type="button" aria-label="Yakınlaştır" onclick="uiZoom(.25)">+</button><button type="button" aria-label="Uzaklaştır" onclick="uiZoom(-.25)">−</button><button type="button" aria-label="Genişliğe sığdır" onclick="uiZoom(0)">${IC.fit}</button></div></div>`;
