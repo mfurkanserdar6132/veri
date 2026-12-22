@@ -460,7 +460,7 @@ body{background:var(--bg)}
           <button type="button" class="main-tab-btn" data-tab="structure" onclick="uiHome()">Vaziyet</button>
           <button type="button" class="main-tab-btn" data-tab="filter" onclick="switchMainTab('filter')">Eksikler</button>
           <button type="button" class="main-tab-btn" data-y data-tab="general" onclick="switchMainTab('general')">Genel işler</button>
-          <button type="button" class="main-tab-btn" data-y data-tab="reports" onclick="switchMainTab('reports')">Tutanaklar</button>
+          <button type="button" class="main-tab-btn" data-y data-tab="reports" onclick="switchMainTab('reports')">Raporlar</button>
           <button type="button" class="main-tab-btn" data-tab="more" onclick="switchMainTab('more')"><span data-y>Özet ve yönetim</span><span data-s>Diğer</span></button>
         </nav>
         <div class="w">
@@ -475,7 +475,7 @@ body{background:var(--bg)}
       <button type="button" class="main-tab-btn" data-tab="structure" onclick="uiHome()"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg>Harita</button>
       <button type="button" class="main-tab-btn" data-tab="filter" onclick="switchMainTab('filter')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>Eksikler</button>
       <button type="button" class="main-tab-btn" data-y data-tab="general" onclick="switchMainTab('general')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 21V4h14v17M3 21h18M9 8h2M13 8h2M9 12h2M13 12h2M10 21v-5h4v5"/></svg>Genel işler</button>
-      <button type="button" class="main-tab-btn" data-y data-tab="reports" onclick="switchMainTab('reports')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg>Tutanak</button>
+      <button type="button" class="main-tab-btn" data-y data-tab="reports" onclick="switchMainTab('reports')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg>Raporlar</button>
       <button type="button" class="main-tab-btn" data-tab="more" onclick="switchMainTab('more')"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="4"/></svg>Diğer</button>
     </nav>
 
@@ -6803,7 +6803,7 @@ function uiRenderHome(c, project) {
   const works = GW_ALL.map(w => { const v = block[w.key] || {}; return { t: w.item, s: v.na ? 'na' : v.s || '' }; }).sort((a, b) => ord.indexOf(a.s) - ord.indexOf(b.s));
   c.innerHTML = `<div class="e">
     <div class="e-hd"><div><h1>Genel ilerleme %${appl ? Math.round(done / appl * 100) : 0}</h1><p>${appl} iş kaleminden ${done} tanesi bitti, ${doing} tanesi sürüyor. ${opens} bekleyen eksik var, ${total} bölümün ${handed} tanesi teslim edildi.</p></div>
-      <div class="e-links"><button type="button" data-y class="e-b s d" onclick="exportForsasExcel()">Tutanak eksik listesi Excel</button><button type="button" data-y class="e-b s" onclick="exportForsasPdf()">Tutanak eksik listesi PDF</button><button type="button" class="e-b s" onclick="exportDailyHandoverExcel()">Günlük teslim raporu Excel</button><button type="button" class="e-b s" onclick="exportDailyHandoverPdf()">Günlük teslim raporu PDF</button><button type="button" class="e-b s" onclick="exportUnitStatusExcel()">Daire listesi Excel</button><button type="button" class="e-b s" onclick="exportUnitStatusPdf()">Daire listesi PDF</button><button type="button" class="e-b s" onclick="exportAllDefectsPdf()">Eksikler PDF</button></div></div>
+      <div class="e-links"><button type="button" data-y class="e-b s d" onclick="switchMainTab('reports')">Raporlar</button></div></div>
     <div class="e-off"><section><h2 style="margin-bottom:12px">Parseller</h2>${parc}</section>
       <section class="e-mapc">${uiMapBlock(list, infos)}</section>
       <section><div class="m" style="font-size:15px">Parsel ${H(parcel.parsel)}, ${i.units} bölüm</div><div style="display:flex;justify-content:space-between;align-items:baseline"><h1 style="font-size:28px">${H(block.name)}</h1><b style="font-size:24px">%${i.gs.pct}</b></div>
@@ -6851,9 +6851,10 @@ function uiUnitHTML({ project, parcel, block, unit, floor }) {
   return `<div class="e-pad" style="background:#fff">
     <div class="e-wide" style="margin-bottom:14px"><h1>Daire ${H(unit.number)}</h1><div class="m" style="font-size:16px;margin-top:2px">${H(uiFloor(floor.name))}, ${H(unit.type)}</div></div>
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;font-size:15px">${s.n ? `<span class="e-tag">${s.n} eksik bekliyor</span>` : unit.checkedNoDefects ? `<span class="e-tag k">Eksik yok</span><span class="m">${H(unit.checkedBy || '')} ${H(formatDateTR(unit.checkedDate))}</span>` : `<span class="m">${unit.rooms.length} mahal, bekleyen eksik kaydı yok</span>`}${s.handed ? `<span class="e-tag" style="background:var(--c3);color:#fff">Teslim ${H(formatDateTR(unit.handoverDate))}</span>` : ''}${buyerText(unit) ? `<span style="overflow-wrap:anywhere"><span class="m">Teslim alan</span> <b>${H(buyerText(unit))}</b></span>` : ''}</div>
+    <button type="button" class="e-b s d" style="margin:8px 0 12px;gap:8px" onclick="uiTutanakAsk(${pbu})"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg>Daire eksik tespit tutanağı</button>
     ${unit.rooms.map(r => { const o = r.defects.filter(d => isOpenStatus(d.status)).length, t = r.defects.length; return `<button type="button" class="e-row" style="${o ? 'font-weight:700' : ''}" onclick="${t ? `uiGo(${pbu},'${jsArg(r.id)}')` : `uiOpenAdd(${pbu},'${jsArg(r.id)}')`}"><span>${H(r.name)}${r.area ? ` <span class="m" style="font-size:14px;font-weight:500">${String(r.area).replace('.', ',')} m²</span>` : ''}</span><span class="r">${o ? `<span class="e-tag">${o} eksik</span>` : t ? `<span class="m">${t} tamam</span>` : '<span class="m">Kayıt yok</span>'}${t ? IC.next : IC.plus}</span></button>`; }).join('')}
     ${UI.hand ? `<form id="e-hand" class="e-card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px" onsubmit="event.preventDefault();UI.hand=false;saveUnitHandoverDate(${ids})"><label for="unit-handover-date-input" style="font-size:17px;font-weight:700">Teslim tarihi</label>${s.n ? `<div style="font-size:15px">Dikkat: bu dairede ${s.n} bekleyen eksik var.</div>` : ''}<input class="e-in" type="date" required id="unit-handover-date-input" value="${H(unit.handoverDate || todayStr())}"><label for="unit-buyer-name" style="font-size:17px;font-weight:700">Teslim alan</label><textarea class="e-in" id="unit-buyer-name" rows="2" placeholder="Ad soyad">${H(unit.buyerName || '')}</textarea><label for="unit-buyer-phone" style="font-size:17px;font-weight:700">Telefon</label><textarea class="e-in" id="unit-buyer-phone" rows="1" inputmode="tel">${H(unit.buyerPhone || '')}</textarea>${unit.handoverDate ? `<div class="e-links"><button type="button" class="e-b s" onclick="clearUnitHandoverDate(${ids})">Teslimi kaldır</button></div>` : ''}</form>` : ''}
-    <div class="e-links" style="margin-top:16px">${s.handed ? `<button type="button" data-y class="e-b s d" onclick="exportForsasExcel()">Tutanak eksik listesi, Excel</button><button type="button" data-y class="e-b s" onclick="exportForsasPdf()">Tutanak eksik listesi, PDF</button>` : ''}${s.n ? '' : `<button type="button" data-y class="e-b s" onclick="toggleCheckedNoDefects(${ids})">${unit.checkedNoDefects ? 'Eksik yok işaretini kaldır' : 'Kontrol ettim, eksik yok'}</button>`}${s.n ? `<button type="button" class="e-b s" onclick="uiCopyUnit(${pbu})">Eksikleri başka dairelere kopyala</button>` : ''}<button type="button" data-y class="e-b s" onclick="openReportForUnit('${jsArg(project.id)}','${jsArg(block.id)}','${jsArg(unit.id)}')">Teslim tutanağı</button><button type="button" class="e-b s" onclick="exportUnitTutanakExcel(${pbu})">Eksik tespit tutanağı, Excel</button><button type="button" class="e-b s" onclick="exportUnitTutanakPdf(${pbu})">Eksik tespit tutanağı, PDF</button><button type="button" data-y class="e-b s" onclick="openEditEntityModal({type:'unit',projectId:'${jsArg(project.id)}',parcelId:'${jsArg(parcel.id)}',blockId:'${jsArg(block.id)}',unitId:'${jsArg(unit.id)}'})">Daireyi düzenle</button><button type="button" data-y class="e-b s" onclick="uiManage()">Mahal ekle, çıkar</button></div></div>
+    <div class="e-links" style="margin-top:16px">${s.n ? '' : `<button type="button" data-y class="e-b s" onclick="toggleCheckedNoDefects(${ids})">${unit.checkedNoDefects ? 'Eksik yok işaretini kaldır' : 'Kontrol ettim, eksik yok'}</button>`}${s.n ? `<button type="button" class="e-b s" onclick="uiCopyUnit(${pbu})">Eksikleri başka dairelere kopyala</button>` : ''}<button type="button" data-y class="e-b s" onclick="openEditEntityModal({type:'unit',projectId:'${jsArg(project.id)}',parcelId:'${jsArg(parcel.id)}',blockId:'${jsArg(block.id)}',unitId:'${jsArg(unit.id)}'})">Daireyi düzenle</button><button type="button" data-y class="e-b s" onclick="uiManage()">Mahal ekle, çıkar</button></div></div>
     ${UI.hand ? `<div class="e-act e-2"><button type="button" data-y class="e-b" onclick="UI.hand=false;render()">Vazgeç</button><button type="submit" form="e-hand" data-y class="e-b d">Teslimi kaydet</button></div>` : `<div class="e-act e-2"><button type="button" class="e-b d" onclick="uiOpenAdd(${pbu})">${IC.plus}Eksik ekle</button><button type="button" data-y class="e-b" onclick="UI.hand=true;render();document.getElementById('unit-handover-date-input')?.scrollIntoView({block:'center'})">${s.handed ? 'Teslim bilgisi' : 'Teslim et'}</button></div>`}`;
 }
 
@@ -7169,7 +7170,7 @@ function uiRenderMore(c, project) {
   const b = (t, fn) => `<button type="button" class="e-row" onclick="${fn}"><span>${t}</span><span class="r">${IC.next}</span></button>`;
   c.innerHTML = `<div class="e e-list"><div class="e-pad"><h1 class="e-wide" style="margin-bottom:16px">Özet ve yönetim</h1>
     ${buildDashboardHTML(project).replaceAll('onclick="nav={', `onclick="activeTab='structure';UI.sel=null;nav={`)}
-    <div class="e-card" style="padding:4px 16px;margin-bottom:16px"><h2 style="padding:12px 0 4px">İndir</h2>${b('Teslim edilen daireler, tutanak eksik listesi (Excel)', 'exportForsasExcel()')}${b('Günlük teslim raporu, bugünkü ve toplam teslim (Excel)', 'exportDailyHandoverExcel()')}${b('Tüm eksikler, Excel', 'exportAllDefectsExcel()')}${b('Tüm eksikler, PDF', 'exportAllDefectsPdf()')}${b('Daire durum listesi, Excel', 'exportUnitStatusExcel()')}${b('Daire durum listesi, PDF', 'exportUnitStatusPdf()')}${b('Yedek dosyası', 'exportBackupJson()')}</div>
+    <div class="e-card" style="padding:4px 16px;margin-bottom:16px">${b('Raporlar: bütün Excel ve PDF çıktıları', "switchMainTab('reports')")}${b('Yedek dosyası', 'exportBackupJson()')}</div>
     <div class="e-card" style="padding:4px 16px"><h2 style="padding:12px 0 4px">Yönetim</h2>${b('Parsel, blok ve daireleri düzenle', "nav={projectId:generalProject().id,parcelId:null,blockId:null,unitId:null,roomId:null};uiManage()")}${b("Excel'den liste yükle", 'openExcelModal()')}${b('Personel ve mahal listesi', "switchMainTab('users')")}${b('Eşitleme durumu', 'openSyncModal()')}${b('Telefona kur', 'openPwaModal()')}${b('Çıkış yap', 'handleLogout()')}</div></div></div>`;
 }
 
@@ -7220,7 +7221,7 @@ render = function () {
   else {
     old(false);
     if (activeTab === 'general') { const g = generalCtx(); uiHead(g.block ? g.block.name : 'Genel işler', g.block ? `Parsel ${g.parcel.parsel}, genel işler` : 'Blok seçin', Boolean(g.block)); renderGeneralView(c); }
-    else if (activeTab === 'reports') { uiHead('Tutanaklar', 'Emlak Konut teslim tutanağı'); renderReportsView(c); }
+    else if (activeTab === 'reports') { uiHead('Raporlar', 'Excel ve PDF raporları'); uiRenderReports(c); }
     else { uiHead('Personel', '', true); renderUsersView(c); }
   }
   if (draft && c.querySelector('form[data-room]')?.dataset.room === draft.room) ids.forEach((i, n) => { const el = document.getElementById(i); if (el && draft.v[n] !== undefined) el.value = draft.v[n]; });
@@ -8011,6 +8012,46 @@ function exportDailyHandoverPdf() {
   });
 }
 
+/* ---- 79-raporlar.js ---- */
+// "Tutanak" sekmesi "Raporlar" oldu: bütün Excel ve PDF çıktıları burada toplanır.
+// Dairenin içinde yalnızca "Daire eksik tespit tutanağı" tuşu kalır; basınca PDF mi Excel mi diye sorar.
+function uiTutanakAsk(pid, bid, uid) {
+  const x = uiFind(pid, bid, uid);
+  if (!x.unit) return showToast('Daire bulunamadı.', 'error');
+  const { open, done } = dtUnitItems(x.unit), blk = txBlockLabel(x.parcel, x.block);
+  document.getElementById('e-tt')?.remove();
+  const a = `'${jsArg(pid)}','${jsArg(bid)}','${jsArg(uid)}'`;
+  const w = document.createElement('div');
+  w.id = 'e-tt'; w.className = 'e no-print'; w.setAttribute('role', 'dialog'); w.setAttribute('aria-modal', 'true'); w.setAttribute('aria-labelledby', 'e-tt-h');
+  w.style.cssText = 'position:fixed;inset:0;z-index:120;background:rgba(12,18,28,.5);display:flex;align-items:flex-end;justify-content:center;padding:12px';
+  w.onclick = (e) => { if (e.target === w) w.remove(); };
+  w.innerHTML = `<div style="background:#fff;border-radius:14px;width:min(460px,100%);padding:20px 18px calc(18px + env(safe-area-inset-bottom));margin-bottom:max(0px,calc(50vh - 160px))">
+    <h2 id="e-tt-h" style="font-size:19px;margin:0 0 4px">Daire eksik tespit tutanağı</h2>
+    <p class="m" style="margin:0 0 16px;font-size:15px;line-height:1.4">Parsel ${H(x.parcel.parsel)}, ${H(blk)}, Daire ${H(x.unit.number)}<br>${open.length} açık eksik üstte, ${done.length} tamamlanan altta yazılır.</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <button type="button" class="e-b d" onclick="document.getElementById('e-tt').remove();exportUnitTutanakPdf(${a})">PDF indir</button>
+      <button type="button" class="e-b" onclick="document.getElementById('e-tt').remove();exportUnitTutanakExcel(${a})">Excel indir</button>
+    </div>
+    <button type="button" class="e-b s" style="width:100%;margin-top:10px;border:0" onclick="document.getElementById('e-tt').remove()">Vazgeç</button></div>`;
+  document.body.appendChild(w);
+  w.querySelector('.e-b.d').focus();
+  w.addEventListener('keydown', (e) => { if (e.key === 'Escape') w.remove(); });
+}
+function uiRenderReports(c) {
+  const R = [
+    ['Tutanak eksik listesi', 'Teslim edilen dairelerin FORSAŞ tutanak listesi; açık eksikler kırmızı, bitenler yeşil', 'exportForsasExcel()', 'exportForsasPdf()'],
+    ['Günlük teslim raporu', 'Günlük saha takip tablosu; bugün ve toplam teslim edilen konut ve ticari', 'exportDailyHandoverExcel()', 'exportDailyHandoverPdf()'],
+    ['Daire durum listesi', 'Bütün bağımsız bölümlerin durumu, blok özetleriyle', 'exportUnitStatusExcel()', 'exportUnitStatusPdf()'],
+    ['Tüm eksikler', 'Bütün dairelerdeki eksik kayıtları', 'exportAllDefectsExcel()', 'exportAllDefectsPdf()'],
+    ['Genel işler durumu', 'Blok blok genel iş kalemlerinin ilerlemesi', 'exportGeneralExcel()', 'exportGeneralPdf()']
+  ];
+  c.innerHTML = `<div class="e e-list"><div class="e-pad"><h1 class="e-wide" style="margin-bottom:6px">Raporlar</h1>
+    <p class="m" style="margin:0 0 16px;font-size:15px">Daire eksik tespit tutanağı her dairenin kendi sayfasındadır.</p>
+    <div class="e-card" style="padding:4px 16px;margin-bottom:20px">${R.map(([t, d, x, p], i) => `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 0;${i < R.length - 1 ? 'border-bottom:1px solid #e2e8f0' : ''}"><div style="flex:1 1 220px;min-width:0"><b style="font-size:17px">${t}</b><div class="m" style="font-size:14px;margin-top:2px;line-height:1.35">${d}</div></div><div style="display:flex;gap:8px"><button type="button" class="e-b s" onclick="${x}">Excel</button><button type="button" class="e-b s d" onclick="${p}">PDF</button></div></div>`).join('')}</div></div></div>
+    <div id="e-rep-old" style="max-width:1040px;margin:0 auto;padding:0 16px 24px"></div>`;
+  renderReportsView(c.querySelector('#e-rep-old'));
+}
+
 /* ---- Blok sayfasında "Teslim" süzgeci seçilince liste ---- */
 function uiHandedList(parcel, block) {
   const list = txHanded().list.filter(x => x.block === block);
@@ -8018,7 +8059,7 @@ function uiHandedList(parcel, block) {
   const none = list.filter(x => !x.unit.buyerName).length;
   return `<div class="e-card" style="padding:4px 16px 14px"><h2 style="padding:12px 0 4px">Teslim edilen ${list.length} daire</h2>
     ${list.map(({ unit: u }) => `<button type="button" class="e-row" onclick="uiGo('${jsArg(parcel.id)}','${jsArg(block.id)}','${jsArg(u.id)}')"><span style="min-width:0"><b>Daire ${H(u.number)}</b><span class="m" style="display:block;font-size:14px;overflow-wrap:anywhere">${H(buyerText(u) || 'Teslim alan girilmemiş')}</span></span><span class="r">${u.handoverDate ? H(formatDateTR(u.handoverDate)) : 'Tarih yok'}${IC.next}</span></button>`).join('')}
-    <div class="e-links" data-y style="margin-top:12px">${none ? `<button type="button" class="e-b s" onclick="openExcelModal()">Adları tutanak Excel'inden al</button>` : ''}<button type="button" class="e-b s d" onclick="exportForsasExcel()">Tutanak eksik listesi, Excel</button><button type="button" class="e-b s" onclick="exportForsasPdf()">Tutanak eksik listesi, PDF</button><button type="button" class="e-b s" onclick="exportDailyHandoverExcel()">Günlük teslim raporu, Excel</button><button type="button" class="e-b s" onclick="exportDailyHandoverPdf()">Günlük teslim raporu, PDF</button></div></div>`;
+    <div class="e-links" data-y style="margin-top:12px">${none ? `<button type="button" class="e-b s" onclick="openExcelModal()">Adları tutanak Excel'inden al</button>` : ''}<button type="button" class="e-b s" onclick="switchMainTab('reports')">Raporlar</button></div></div>`;
 }
 (function () { // saha mühendisi kullanamaz
   const base = commitBuyers;
