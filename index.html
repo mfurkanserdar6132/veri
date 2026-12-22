@@ -7692,7 +7692,7 @@ function exportForsasExcel() {
   if (!list.length) return showToast('Teslim edilen daire yok.', 'error');
   try {
     const url = URL.createObjectURL(new Blob([txWorkbook(list, ix)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), a = document.createElement('a');
-    a.href = url; a.download = `FORSAŞ İNŞAAT TUTANAK EKSİK LİSTESİ -${todayFormattedTR()}.xlsx`;
+    a.href = url; a.download = `Merkez_16_5._Etap_Forsaş_-Teslim_Edilen_Daireler_Eksik_Tespit_Tutanak_Listesi_${todayFormattedTR()}.xlsx`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
     const none = list.filter(x => !x.unit.buyerName).length;
     showToast(`${list.length} dairelik tutanak listesi indirildi.${none ? ` ${none} dairede teslim alan adı yok.` : ''}`, none ? 'info' : 'success');
@@ -7832,7 +7832,7 @@ function exportDailyHandoverExcel() {
   const day = todayStr(), [y, m, d] = day.split('-'), c = gtCounts(day);
   try {
     const url = URL.createObjectURL(new Blob([gtWorkbook(c)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })), a = document.createElement('a');
-    a.href = url; a.download = `Merkez_16_5._Etap_Forsaş_-Günlük_Teslim_Raporu_${y}.${m}.${d}.xlsx`;
+    a.href = url; a.download = `Merkez_16_5._Etap_Forsaş_-Günlük_Teslim_Raporu_${d}.${m}.${y}.xlsx`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10000);
     showToast(`Günlük teslim raporu indirildi (${d}.${m}.${y}): bugün ${c.kg} konut, ${c.tg} ticari; toplam ${c.kt} konut, ${c.tt} ticari.${c.undated ? ` ${c.undated} dairenin teslim tarihi okunamadı, sayılmadı.` : ''}`, 'success');
   } catch (e) { console.error('Günlük teslim raporu hatası:', e); showToast('Excel hazırlanamadı: ' + e.message, 'error'); }
@@ -7972,7 +7972,7 @@ function exportForsasPdf() {
         didDrawCell: (d) => { if (d.section === 'body' && d.column.index === 8) pdfRunsCell(doc, d, runs[d.row.index]); }
       });
     });
-    pdfPlainSave(doc, pdfFileName(`FORSAS INSAAT TUTANAK EKSIK LISTESI - ${todayFormattedTR()}.pdf`));
+    pdfPlainSave(doc, `Merkez_16_5._Etap_Forsaş_-Teslim_Edilen_Daireler_Eksik_Tespit_Tutanak_Listesi_${todayFormattedTR()}.pdf`);
     showToast(`${list.length} dairelik tutanak listesi PDF olarak indirildi.`, 'success');
   });
 }
@@ -8007,7 +8007,7 @@ function exportDailyHandoverPdf() {
       headStyles: { fontStyle: 'bold', fillColor: [217, 225, 242], textColor: [0, 0, 0], fontSize: 6.3 },
       columnStyles: { 0: { cellWidth: 9 }, 1: { cellWidth: 16 }, 2: { cellWidth: 46 }, 3: { cellWidth: 34 } }
     });
-    pdfPlainSave(doc, pdfFileName(`Merkez_16_5._Etap_Forsas_-Gunluk_Teslim_Raporu_${y}.${m}.${d}.pdf`));
+    pdfPlainSave(doc, `Merkez_16_5._Etap_Forsaş_-Günlük_Teslim_Raporu_${d}.${m}.${y}.pdf`);
     showToast(`Günlük teslim raporu PDF indirildi: bugün ${c.kg} konut, ${c.tg} ticari; toplam ${c.kt} konut, ${c.tt} ticari.`, 'success');
   });
 }
@@ -8039,7 +8039,7 @@ function uiTutanakAsk(pid, bid, uid) {
 }
 function uiRenderReports(c) {
   const R = [
-    ['Tutanak eksik listesi', 'Teslim edilen dairelerin FORSAŞ tutanak listesi; açık eksikler kırmızı, bitenler yeşil', 'exportForsasExcel()', 'exportForsasPdf()'],
+    ['Teslim edilen daireler eksik listesi', 'Teslim edilen dairelerin eksik tespit tutanak listesi; açık eksikler kırmızı, bitenler yeşil', 'exportForsasExcel()', 'exportForsasPdf()'],
     ['Günlük teslim raporu', 'Günlük saha takip tablosu; bugün ve toplam teslim edilen konut ve ticari', 'exportDailyHandoverExcel()', 'exportDailyHandoverPdf()'],
     ['Daire durum listesi', 'Bütün bağımsız bölümlerin durumu, blok özetleriyle', 'exportUnitStatusExcel()', 'exportUnitStatusPdf()'],
     ['Tüm eksikler', 'Bütün dairelerdeki eksik kayıtları', 'exportAllDefectsExcel()', 'exportAllDefectsPdf()'],
