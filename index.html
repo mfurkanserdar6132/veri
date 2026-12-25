@@ -9042,9 +9042,119 @@ function exportGeciciTapu(pid, bid, uid, withDefects) {
   const x = uiFind(pid, bid, uid);
   if (!x.unit) return showToast('Daire bulunamadı.', 'error');
   try {
-    waDownload(new Blob([tapuWorkbook(x, withDefects)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Geçici Tapu - P${x.parcel.parsel} ${blkAd(x.block)} No ${x.unit.number}`.replace(/[\\/:*?"<>|]+/g, '-') + '.xlsx');
-    showToast('Geçici Tapu indirildi.', 'success');
+    waDownload(new Blob([tapuWorkbook(x, withDefects)], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), tapuFileName(x, 'xlsx'));
+    showToast('Geçici Tapu Excel indirildi.', 'success');
   } catch (e) { console.error('Geçici Tapu hatası:', e); showToast('Geçici Tapu hazırlanamadı: ' + e.message, 'error'); }
+}
+/* ---- Geçici Tapu (PDF) ----
+   Yazılar, üretilen Excel dosyasının hücrelerinden okunur; böylece iki çıktının içeriği her zaman aynıdır. Tek A4 sayfaya çizilir. */
+function tapuFileName(x, ext) { return `Geçici Tapu - P${x.parcel.parsel} ${blkAd(x.block)} No ${x.unit.number}`.replace(/[\\/:*?"<>|]+/g, '-') + '.' + ext; }
+let TAPU_IMGS = null;
+function tapuImages() {
+  if (TAPU_IMGS) return TAPU_IMGS;
+  const files = XLSX.read(TAPU_TEMPLATE, { type: 'base64', bookFiles: true }).files;
+  return (TAPU_IMGS = [1, 2, 3].map(n => {
+    const raw = files[`xl/media/image${n}.png`].content, u8 = typeof raw === 'string' ? Uint8Array.from(raw, ch => ch.charCodeAt(0) & 255) : Uint8Array.from(raw);
+    let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    return 'data:image/png;base64,' + btoa(s);
+  }));
+}
+function tapuPdfDoc(x, withDefects) {
+  const wb = XLSX.read(tapuWorkbook(x, withDefects), { type: 'array' }), ws = wb.Sheets[wb.SheetNames[0]];
+  const T = (ref) => { const v = ws[ref]?.v; return v === undefined || v === null ? '' : String(v).trim(); };
+  const D = (ref) => { const v = ws[ref]?.v; return typeof v === 'number' ? new Date(Math.round((v - 25569) * 864e5)).toISOString().slice(0, 10).split('-').reverse().join('.') : T(ref); };
+  const doc = pdfPlainDoc('portrait'), k = doc.internal.scaleFactor, L = 10, W = 190, R = L + W, BOTTOM = 289, LH = 1.15;
+  const font = (bold, fs) => { doc.setFont('Roboto', bold ? 'bold' : 'normal'); doc.setFontSize(fs); };
+  const wrap = (t, w) => { // sığmayan "ad-ad" / "no-no" dizileri önce tireden bölünür
+    const s = t.split(/\s+/).some(p => doc.getTextWidth(p) > w) ? t.replace(/-(?=\S)/g, '- ') : t;
+    return doc.splitTextToSize(s, w);
+  };
+  // Hücre: yazı sığmazsa punto küçülür
+  const box = (bx, by, bw, bh, text, o = {}) => {
+    if (o.line !== false) doc.rect(bx, by, bw, bh);
+    if (!text) return;
+    let fs = o.fs || 10, lines;
+    for (; ; fs -= .5) { font(o.bold, fs); lines = wrap(text, bw - 2.4); if (fs <= 4 || lines.length * fs * LH / k <= bh - 1) break; }
+    const lh = fs * LH / k, left = o.align === 'left';
+    const y0 = o.top ? by + 1.2 + lh / 2 : by + bh / 2 - (lines.length - 1) * lh / 2;
+    lines.forEach((l, i) => doc.text(l, left ? bx + 1.4 : bx + bw / 2, y0 + i * lh, { align: left ? 'left' : 'center', baseline: 'middle' }));
+  };
+  // Şablondaki sütun sınırları (A, B, C, E, F, G, I, K, son)
+  const [cA, cB, cC, cE, cF, cG, cI, cK] = [0, 27, 121, 276, 367, 463, 610, 748].map(v => L + v / 860 * W);
+  doc.setLineWidth(.3);
+  let y = 8;
+  // Başlık ve logolar
+  doc.rect(L, y, W, 24);
+  const [toki, emlak, bakanlik] = tapuImages();
+  doc.addImage(bakanlik, 'PNG', L + 4, y + 3, 18, 18);
+  const tw = 11.5, th = tw / (267 * (1 - .20721 - .17117)) * 189, tx = R - 34, ty = y + 5; // TOKİ logosu şablondaki gibi iki yandan kırpılır
+  doc.saveGraphicsState(); doc.rect(tx, ty, tw, th, null); doc.clip(); doc.discardPath();
+  const full = tw / (1 - .20721 - .17117); doc.addImage(toki, 'PNG', tx - full * .20721, ty, full, th); doc.restoreGraphicsState();
+  doc.addImage(emlak, 'PNG', R - 21, y + 7, 19, 19 * 123 / 234);
+  box(cC, y + 2, cI + 16 - cC, 13, T('C1'), { bold: true, fs: 11, line: false });
+  box(cC, y + 15, cI + 16 - cC, 7, T('C3'), { bold: true, fs: 12, line: false });
+  y += 24;
+  // Kimlik bilgileri
+  const B = { bold: true, fs: 9.5 };
+  box(cA, y, cC - cA, 16, T('A4'), B); box(cC, y, cE - cC, 16, T('C4'));
+  box(cE, y, cG - cE, 8, T('E4'), B); box(cG, y, cI - cG, 8, T('G4'));
+  box(cE, y + 8, cG - cE, 8, T('E5'), B); box(cG, y + 8, cI - cG, 8, T('G5'));
+  box(cI, y, cK - cI, 16, T('I4'), B); box(cK, y, R - cK, 16, T('K4'));
+  y += 16;
+  [[6, T('K6')], [7, D('K7')]].forEach(([r, last]) => {
+    box(cA, y, cC - cA, 7, T('A' + r), B); box(cC, y, cE - cC, 7, T('C' + r)); box(cE, y, cG - cE, 7, T('E' + r), B);
+    box(cG, y, cI - cG, 7, T('G' + r)); box(cI, y, cK - cI, 7, T('I' + r), B); box(cK, y, R - cK, 7, last);
+    y += 7;
+  });
+  box(cA, y, cC - cA, 11, T('A8'), B); box(cC, y, cG - cC, 11, T('C8')); box(cG, y, cI - cG, 11, T('G8'), B); box(cI, y, R - cI, 11, D('I8'));
+  y += 11;
+  box(L, y, W, 7, T('A10'), { bold: true, fs: 9.5 });
+  y += 7;
+  // Beyan metni ve imza bölümünün yüksekliği bellidir; kalan yer 15 eksik satırına dağıtılır, sığan en büyük punto seçilir
+  font(false, 8.6);
+  const legal = doc.splitTextToSize(T('A27'), W - 4), lgH = legal.length * 8.6 * LH / k + 5, SIGN = 6 + 6 + 9 + 24 + 18, room = BOTTOM - y - lgH - 6 - SIGN;
+  const texts = Array.from({ length: 15 }, (_, i) => T('B' + (11 + i))), bw = R - cB;
+  let fs = 9, cells, hs;
+  for (; ; fs -= .25) {
+    font(false, fs); cells = texts.map(t => t ? doc.splitTextToSize(t, bw - 3) : []);
+    hs = cells.map(c => Math.max(1, c.length) * fs * LH / k + 1.2);
+    if (fs <= 3 || hs.reduce((a, b) => a + b, 0) <= room) break;
+  }
+  // Boş yer önce kısa satırları eşitler
+  let lo = 0, hi = 6.6; for (let i = 0; i < 30; i++) { const m = (lo + hi) / 2; if (hs.reduce((a, h) => a + Math.max(h, m), 0) <= room) lo = m; else hi = m; }
+  cells.forEach((c, i) => {
+    const h = Math.max(hs[i], lo), lh = fs * LH / k;
+    box(cA, y, cB - cA, h, T('A' + (11 + i)), { fs: Math.min(fs, 9) });
+    doc.rect(cB, y, bw, h); font(false, fs);
+    c.forEach((l, j) => doc.text(l, cB + bw / 2, y + h / 2 + (j - (c.length - 1) / 2) * lh, { align: 'center', baseline: 'middle' }));
+    y += h;
+  });
+  const yb = BOTTOM - SIGN;
+  doc.rect(L, y, W, BOTTOM - y);
+  font(false, 8.6);
+  const ly = y + Math.max(2.5, (yb - 6 - y - lgH + 5) / 2);
+  legal.forEach((l, i) => doc.text(l, L + 2, ly + (i + .5) * 8.6 * LH / k, { baseline: 'middle' }));
+  box(cI + 12, yb - 6.5, R - cI - 12, 6, D('J29'), { fs: 9.5, line: false });
+  // İmza bölümü
+  y = yb;
+  const S = { bold: true, fs: 9.5 };
+  box(cC, y, cI - cC, 6, T('C31'), S); box(cI, y, R - cI, 6, T('I31'), S); y += 6;
+  box(cC, y, cF - cC, 6, T('C32'), S); box(cF, y, cI - cF, 6, T('F32'), S); box(cI, y, R - cI, 6, T('I32'), S); y += 6;
+  box(cA, y, cC - cA, 9, T('A33'), S); box(cA, y + 9, cC - cA, 24, T('A34'), S);
+  doc.rect(cC, y, cF - cC, 33); doc.rect(cF, y, cI - cF, 33); doc.rect(cI, y, R - cI, 33);
+  const N = { fs: 9, top: true, line: false };
+  box(cC, y, cF - cC, 13, T('C33'), N); box(cF, y, cI - cF, 13, T('F33'), N); box(cI, y, R - cI, 13, T('I33'), N); y += 33;
+  doc.rect(cA, y, cC - cA, 18); box(cA, y, cC - cA, 9, T('A35'), { ...S, line: false }); box(cA, y + 9, cC - cA, 9, T('A36'), { ...S, line: false });
+  box(cC, y, cF - cC, 18, T('C35'), { fs: 9.5 }); box(cF, y, R - cF, 18, T('F35'), { fs: 9.5, top: true, align: 'left' });
+  return doc;
+}
+function exportGeciciTapuPdf(pid, bid, uid, withDefects) {
+  const x = uiFind(pid, bid, uid);
+  if (!x.unit) return showToast('Daire bulunamadı.', 'error');
+  return pdfRun('Geçici Tapu', () => {
+    pdfPlainSave(tapuPdfDoc(x, withDefects), tapuFileName(x, 'pdf'));
+    showToast('Geçici Tapu PDF indirildi.', 'success');
+  });
 }
 function uiTapuAsk(pid, bid, uid) {
   if (uiSaha()) return showToast('Bu işlem için yetkiniz yok.', 'error');
@@ -9061,7 +9171,11 @@ function uiTapuAsk(pid, bid, uid) {
     <p class="m" style="margin:0 0 14px;font-size:15px;line-height:1.4">Parsel ${H(x.parcel.parsel)}, ${H(blkAd(x.block))}, Daire ${H(u.number)}${buyerText(u) ? `<br>${H(hkLines(u.buyerName).join(', '))}` : ''}</p>
     ${none.length ? `<p style="margin:0 0 14px;font-size:15px;line-height:1.4">Girilmemiş, boş çıkacak: <b>${none.join(', ')}</b>. "Teslim et" bölümünden yazabilirsiniz.</p>` : ''}
     ${n ? `<label style="display:flex;gap:10px;align-items:flex-start;margin:0 0 16px;font-size:15px;line-height:1.4"><input type="checkbox" id="tapu-def" checked style="width:20px;height:20px;flex:none;margin-top:1px"><span>Bekleyen ${n} eksiği "Eksik ve Kusurlar" satırlarına yaz</span></label>` : ''}
-    <button type="button" class="e-b d" style="width:100%" onclick="const d=document.getElementById('tapu-def')?.checked;document.getElementById('e-tt').remove();exportGeciciTapu(${a},d)">Excel indir</button>
+    <p style="margin:0 0 10px;font-size:15px;font-weight:600">Excel mi, PDF mi indirilsin?</p>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+      <button type="button" class="e-b d" onclick="const d=document.getElementById('tapu-def')?.checked;document.getElementById('e-tt').remove();exportGeciciTapuPdf(${a},d)">PDF indir</button>
+      <button type="button" class="e-b" onclick="const d=document.getElementById('tapu-def')?.checked;document.getElementById('e-tt').remove();exportGeciciTapu(${a},d)">Excel indir</button>
+    </div>
     <button type="button" class="e-b s" style="width:100%;margin-top:10px;border:0" onclick="document.getElementById('e-tt').remove()">Vazgeç</button></div>`;
   document.body.appendChild(w);
   w.querySelector('.e-b.d').focus();
@@ -9139,7 +9253,7 @@ function exportHakListesi() {
   });
   guard(['addProject', 'addParcel', 'deleteParcel', 'addBlock', 'deleteBlock', 'addSingleFloorOrUnit', 'deleteFloor', 'bulkCreateUnits', 'deleteUnit', 'addRoomToUnit', 'deleteRoomFromUnit',
     'saveUnitHandoverDate', 'clearUnitHandoverDate', 'toggleCheckedNoDefects', 'openEditEntityModal', 'submitEditEntity', 'changeDefectStatus', 'deleteDefectRecord', 'openCopyDefectModal', 'submitCopyDefectToRooms',
-    'openExcelModal', 'commitExcelImport', 'commitOfficialListImport', 'commitTutanakImport', 'commitHak', 'uiHandSubmit', 'exportGeciciTapu', 'exportHakListesi', 'confirmOfficialRooms', 'importBackupJson',
+    'openExcelModal', 'commitExcelImport', 'commitOfficialListImport', 'commitTutanakImport', 'commitHak', 'uiHandSubmit', 'exportGeciciTapu', 'exportGeciciTapuPdf', 'exportHakListesi', 'confirmOfficialRooms', 'importBackupJson',
     'setGeneralStatus', 'toggleGeneralNa', 'setGeneralCategory', 'toggleGeneralDone', 'addGeneralDefect', 'setGeneralDefectStatus', 'deleteGeneralDefect',
     'uiWorkAdd', 'uiWorkDel', 'uiManage', 'uiBulk', 'uiBulkApply', 'uiUndo']);
   guard(['autoGeneralRooms', 'autoApplyOfficialRooms', 'autoApplyTutanaklar', 'autoApplyVaziyet', 'autoApplyTutanakRenk'], true); // toplu güncellemeleri yalnızca yönetici cihazı işler
