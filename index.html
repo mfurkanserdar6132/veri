@@ -180,7 +180,7 @@ body{background:var(--bg)}
  .e-desk .w{display:flex;align-items:center;gap:10px;font-size:14px;white-space:nowrap}
  .e-desk .w .e-ic{color:#fff}
  #current-user-label{max-width:150px;overflow:hidden;text-overflow:ellipsis}
-@media (max-width:1299px){#current-user-label{display:none}.e-desk{gap:16px}.e-desk nav{gap:18px}}
+@media (max-width:1299px){#current-user-label{display:none}.e-desk{gap:12px;padding:0 20px}.e-desk nav{gap:14px}}
  .e-desk .out{height:40px;padding:0 6px;color:#fff;text-decoration:underline;text-underline-offset:3px}
  #main-content:not(.e-new){margin:0 auto;padding-top:24px}
  .e-hd{padding:22px 32px 18px;display:flex;flex-wrap:wrap;gap:14px;align-items:flex-end;justify-content:space-between;background:#fff;border-bottom:1px solid var(--line)}
@@ -459,6 +459,7 @@ body{background:var(--bg)}
         <span class="br">Eksik ve Teslim Takip</span>
         <nav aria-label="Ana menü">
           <button type="button" class="main-tab-btn" data-tab="structure" onclick="uiHome()">Vaziyet</button>
+          <button type="button" class="main-tab-btn" data-tab="bugun" onclick="uiBugun()">Bugün teslim</button>
           <button type="button" class="main-tab-btn" data-y data-tab="general" onclick="switchMainTab('general')">Genel işler</button>
           <button type="button" class="main-tab-btn" data-tab="tur" onclick="uiTur()">Eksikler</button>
           <button type="button" class="main-tab-btn" data-y data-tab="reports" onclick="switchMainTab('reports')">Raporlar</button>
@@ -3155,15 +3156,16 @@ var o=[];var l=Array.isArray(e);for(f=n.s.c;f<=n.e.c;++f)s[f]=ya(f);for(var c=n.
     function clearUnitHandoverDate(projectId, parcelId, blockId, unitId) {
       const unit = findUnitObj(projectId, parcelId, blockId, unitId);
       if (!unit) return;
-      openConfirm('Teslimi Kaldır', `Daire ${unit.number} için ${formatDateTR(unit.handoverDate)} teslim tarihi silinecek ve daire teslim edilmemiş görünecek. Teslim alanın adı, TC'si, doğum tarihi ve telefonu silinmez. Onaylıyor musunuz?`, () => {
+      openConfirm('Teslimi iptal et', `Daire ${unit.number} için ${formatDateTR(unit.handoverDate)} teslim tarihi ile teslim alanın adı, TC'si, doğum tarihi ve telefonu silinecek; daire teslim edilmemiş görünecek. Bu bilgiler geri getirilemez. Onaylıyor musunuz?`, () => {
         const live = findUnitObj(projectId, parcelId, blockId, unitId); // soru açıkken eşitleme olduysa güncel kayıt
         if (!live) return;
         UI.hand = false;
         live.handoverDate = '';
-        saveState(true, `Daire ${live.number} teslim tarihi temizlendi`);
+        ['buyerName', 'buyerTc', 'buyerBirth', 'buyerPhone'].forEach(k => { if (live[k]) live[k] = ''; }); // hak sahibi bilgileri de silinir
+        saveState(true, `Daire ${live.number} teslimi iptal edildi`);
         render();
-        showToast('Teslim tarihi temizlendi.', 'info');
-      }, 'Teslimi kaldır');
+        showToast(`Daire ${live.number} teslimi iptal edildi.`, 'info');
+      }, 'Teslimi iptal et');
     }
 
     function toggleCheckedNoDefects(projectId, parcelId, blockId, unitId) {
@@ -6770,7 +6772,7 @@ function uiDropDraft() {
 const uiAskLeave = (go) => openConfirm('Kaydetmeden çık', 'Yazdığınız bilgiler ve eklediğiniz fotoğraflar silinecek.', () => { uiDropDraft(); go(); }, 'Çık');
 // Yarım kalmış kayıt varken menü, arama veya başka bir daireye dokununca önce sorulur
 document.addEventListener('click', (e) => {
-  const el = e.target.closest?.('.main-tab-btn, [onclick^="uiOpenSearch"], [onclick^="uiGo("], [onclick^="uiHome"], [onclick^="uiTurBack"], [onclick^="uiGeneral("], [onclick^="uiManage"], [onclick^="uiBulk("], [onclick^="uiOpenAdd"], [onclick^="uiCopyUnit"], [onclick^="openReportForUnit"], [onclick^="generalSel="], [onclick^="handleLogout"]');
+  const el = e.target.closest?.('.main-tab-btn, [onclick^="uiOpenSearch"], [onclick^="uiGo("], [onclick^="uiHome"], [onclick^="uiTurBack"], [onclick^="uiBugun"], [onclick^="uiGeneral("], [onclick^="uiManage"], [onclick^="uiBulk("], [onclick^="uiOpenAdd"], [onclick^="uiCopyUnit"], [onclick^="openReportForUnit"], [onclick^="generalSel="], [onclick^="handleLogout"]');
   if (!el || !currentUser || !uiDirty()) return;
   e.preventDefault(); e.stopImmediatePropagation();
   uiAskLeave(() => el.click());
@@ -6792,6 +6794,7 @@ function uiBack() {
   if (UI.manage) { UI.manage = false; return switchMainTab('more'); }
   if (activeTab === 'tur') return UI.tur.k ? uiTurOpen(null) : uiHome();
   if (nav.unitId && UI.from?.tur) return uiTurBack();
+  if (nav.unitId && UI.from?.bugun) return uiBugunBack();
   if (nav.roomId && UI.from) { const at = UI.from; switchMainTab('filter'); UI.limit = at.limit; uiListFill(); window.scrollTo(0, at.y); return; }
   if (nav.roomId) return uiGo(nav.parcelId, nav.blockId, nav.unitId);
   if (nav.unitId) return uiGo(nav.parcelId, nav.blockId);
@@ -6896,7 +6899,7 @@ function uiRenderHome(c, project) {
   uiHead('Merkez 16 5. Etap', `${total} bağımsız bölüm, ${project.parcels.reduce((t, p) => t + p.blocks.length, 0)} blok, ${handedTotal()} teslim`);
   const facts = `${i.open ? `<b>${i.open} eksik</b> (${i.withOpen} dairede)` : 'Eksik kaydı yok'}, ${i.handed}/${i.units} teslim`;
   if (!uiWide()) {
-    c.innerHTML = `<div class="e e-home">${uiMapBlock(list, infos)}
+    c.innerHTML = `<div class="e e-home"><button type="button" class="e-row" style="background:#fff;padding:6px 16px;flex-shrink:0" onclick="uiBugun()"><span>Bugün teslim edilenler</span><span class="r">${uiBugunTag()}${IC.next}</span></button>${uiMapBlock(list, infos)}
       <section class="e-sheet" aria-label="Seçili blok">
         <div style="display:flex;justify-content:space-between;align-items:flex-end;gap:12px"><div><div class="m" style="font-size:14px">Parsel ${H(parcel.parsel)}, ${i.units} bölüm</div><h2>${H(blkAd(block))}</h2></div><b style="font-size:25px;line-height:1.1">%${i.gs.pct}</b></div>
         ${uiGsBar(i.gs)}
@@ -6917,7 +6920,7 @@ function uiRenderHome(c, project) {
   const works = GW_ALL.map(w => { const v = block[w.key] || {}; return { t: w.item, s: v.na ? 'na' : v.s || '' }; }).sort((a, b) => ord.indexOf(a.s) - ord.indexOf(b.s));
   c.innerHTML = `<div class="e">
     <div class="e-hd"><div><h1>Genel ilerleme %${appl ? Math.round(done / appl * 100) : 0}</h1><p>${appl} iş kaleminden ${done} tanesi bitti, ${doing} tanesi sürüyor. ${opens} bekleyen eksik var, ${total} bölümün ${handed} tanesi teslim edildi.</p></div>
-      <div class="e-links"><button type="button" data-y class="e-b s d" onclick="switchMainTab('reports')">Raporlar</button></div></div>
+      <div class="e-links"><button type="button" class="e-b s" onclick="uiBugun()">Bugün teslim edilenler ${uiBugunTag()}</button><button type="button" data-y class="e-b s d" onclick="switchMainTab('reports')">Raporlar</button></div></div>
     <div class="e-off"><section><h2 style="margin-bottom:12px">Parseller</h2>${parc}</section>
       <section class="e-mapc">${uiMapBlock(list, infos)}</section>
       <section><div class="m" style="font-size:15px">Parsel ${H(parcel.parsel)}, ${i.units} bölüm</div><div style="display:flex;justify-content:space-between;align-items:baseline"><h1 style="font-size:28px">${H(blkAd(block))}</h1><b style="font-size:24px">%${i.gs.pct}</b></div>
@@ -6964,13 +6967,13 @@ function uiUnitHTML({ project, parcel, block, unit, floor }) {
   const ids = `'${jsArg(project.id)}','${jsArg(parcel.id)}','${jsArg(block.id)}','${jsArg(unit.id)}'`, pbu = `'${jsArg(parcel.id)}','${jsArg(block.id)}','${jsArg(unit.id)}'`;
   const s = uiUnitState(unit);
   return `<div class="e-pad" style="background:#fff">
-    <div class="e-wide" style="margin-bottom:14px"><h1>Daire ${H(unit.number)}</h1><div class="m" style="font-size:16px;margin-top:2px">${H(uiFloor(floor.name))}, ${H(unit.type)}</div></div>
+    <div class="e-wide" style="margin-bottom:14px">${UI.from?.bugun ? '<button type="button" class="m" style="font-size:15px;text-decoration:underline;margin-bottom:6px" onclick="uiBugunBack()">Bugün teslim edilenlere dön</button>' : ''}<h1>Daire ${H(unit.number)}</h1><div class="m" style="font-size:16px;margin-top:2px">${H(uiFloor(floor.name))}, ${H(unit.type)}</div></div>
     ${bbNo(block, unit) ? `<div style="font-size:15px;margin-bottom:10px"><span class="m">${H(blkAd(block))}, BB kimlik no</span> <b style="user-select:all">${bbNo(block, unit)}</b></div>` : ''}
     <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:6px;font-size:15px">${s.n ? `<span class="e-tag">${s.n} eksik bekliyor</span>` : unit.checkedNoDefects ? `<span class="e-tag k">Eksik yok</span><span class="m">${H(unit.checkedBy || '')} ${H(formatDateTR(unit.checkedDate))}</span>` : `<span class="m">${unit.rooms.filter(r => !isGeneralRoom(r)).length} mahal, bekleyen eksik kaydı yok</span>`}${s.handed ? `<span class="e-tag" style="background:var(--te);color:#fff">Teslim ${H(formatDateTR(unit.handoverDate))}</span>` : ''}${buyerText(unit) ? `<span style="overflow-wrap:anywhere"><span class="m">Teslim alan</span> <b>${H(buyerText(unit))}</b></span>` : ''}</div>
     <button type="button" class="e-b s d" style="margin:8px 0 12px;gap:8px" onclick="uiTutanakAsk(${pbu})"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg>Daire eksik tespit tutanağı</button>
     <button type="button" data-y class="e-b s d" style="margin:0 0 12px;gap:8px" onclick="uiTapuAsk(${pbu})"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7M6 10v10h12V10M10 20v-6h4v6"/></svg>Geçici Tapu</button>
     ${roomsGeneralFirst(unit).map(r => { const o = r.defects.filter(d => isOpenStatus(d.status)).length, t = r.defects.length; return `<button type="button" class="e-row" style="${o ? 'font-weight:700' : ''}" onclick="${t ? `uiGo(${pbu},'${jsArg(r.id)}')` : `uiOpenAdd(${pbu},'${jsArg(r.id)}')`}"><span>${H(roomLabel(r.name))}${isGeneralRoom(r) ? '<span class="m" style="display:block;font-size:14px;font-weight:500">Dairenin genel eksikleri</span>' : ''}${r.area ? ` <span class="m" style="font-size:14px;font-weight:500">${String(r.area).replace('.', ',')} m²</span>` : ''}</span><span class="r">${o ? `<span class="e-tag">${o} eksik</span>` : t ? `<span class="m">${t} tamam</span>` : '<span class="m">Kayıt yok</span>'}${t ? IC.next : IC.plus}</span></button>`; }).join('')}
-    ${UI.hand ? `<form id="e-hand" class="e-card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px" onsubmit="event.preventDefault();uiHandSubmit(${ids})"><label for="unit-handover-date-input" style="font-size:17px;font-weight:700">Teslim tarihi</label>${s.n ? `<div style="font-size:15px">Dikkat: bu dairede ${s.n} bekleyen eksik var.</div>` : ''}<input class="e-in" type="date" required id="unit-handover-date-input" value="${H(unit.handoverDate || todayStr())}"><label for="unit-buyer-name" style="font-size:17px;font-weight:700">Teslim alan</label><textarea class="e-in" id="unit-buyer-name" rows="2" placeholder="Ad soyad">${H(unit.buyerName || '')}</textarea><label for="unit-buyer-tc" style="font-size:17px;font-weight:700">TC kimlik no</label><textarea class="e-in" id="unit-buyer-tc" rows="${Math.max(1, hkLines(unit.buyerTc).length)}" autocomplete="off" inputmode="${hkLines(unit.buyerName).length > 1 ? 'text' : 'numeric'}">${H(unit.buyerTc || '')}</textarea><label for="unit-buyer-birth" style="font-size:17px;font-weight:700">Doğum tarihi</label><textarea class="e-in" id="unit-buyer-birth" rows="${Math.max(1, hkLines(unit.buyerBirth).length)}" autocomplete="off" placeholder="gün.ay.yıl">${H(unit.buyerBirth || '')}</textarea><label for="unit-buyer-phone" style="font-size:17px;font-weight:700">Telefon</label><textarea class="e-in" id="unit-buyer-phone" rows="${Math.max(1, hkLines(unit.buyerPhone).length)}" inputmode="tel">${H(unit.buyerPhone || '')}</textarea><div class="m" style="font-size:14px;line-height:1.35">Birden çok hak sahibi varsa her satıra bir kişi yazın, sıra bütün kutularda aynı olsun.</div>${unit.handoverDate ? `<div class="e-links"><button type="button" class="e-b s" onclick="clearUnitHandoverDate(${ids})">Teslimi kaldır</button></div>` : ''}</form>` : ''}
+    ${UI.hand ? `<form id="e-hand" class="e-card" style="margin-top:14px;display:flex;flex-direction:column;gap:10px" onsubmit="event.preventDefault();uiHandSubmit(${ids})">${unit.handoverDate ? `<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding-bottom:12px;border-bottom:1px solid var(--line)"><span style="font-size:15px">${H(formatDateTR(unit.handoverDate))} tarihinde teslim edildi</span><button type="button" class="e-b s" style="color:#B42318;border-color:#B42318" onclick="clearUnitHandoverDate(${ids})">Teslimi iptal et</button></div>` : ''}<label for="unit-handover-date-input" style="font-size:17px;font-weight:700">Teslim tarihi</label>${s.n ? `<div style="font-size:15px">Dikkat: bu dairede ${s.n} bekleyen eksik var.</div>` : ''}<input class="e-in" type="date" required id="unit-handover-date-input" value="${H(unit.handoverDate || todayStr())}"><label for="unit-buyer-name" style="font-size:17px;font-weight:700">Teslim alan</label><textarea class="e-in" id="unit-buyer-name" rows="2" placeholder="Ad soyad">${H(unit.buyerName || '')}</textarea><label for="unit-buyer-tc" style="font-size:17px;font-weight:700">TC kimlik no</label><textarea class="e-in" id="unit-buyer-tc" rows="${Math.max(1, hkLines(unit.buyerTc).length)}" autocomplete="off" inputmode="${hkLines(unit.buyerName).length > 1 ? 'text' : 'numeric'}">${H(unit.buyerTc || '')}</textarea><label for="unit-buyer-birth" style="font-size:17px;font-weight:700">Doğum tarihi</label><textarea class="e-in" id="unit-buyer-birth" rows="${Math.max(1, hkLines(unit.buyerBirth).length)}" autocomplete="off" placeholder="gün.ay.yıl">${H(unit.buyerBirth || '')}</textarea><label for="unit-buyer-phone" style="font-size:17px;font-weight:700">Telefon</label><textarea class="e-in" id="unit-buyer-phone" rows="${Math.max(1, hkLines(unit.buyerPhone).length)}" inputmode="tel">${H(unit.buyerPhone || '')}</textarea><div class="m" style="font-size:14px;line-height:1.35">Birden çok hak sahibi varsa her satıra bir kişi yazın, sıra bütün kutularda aynı olsun.</div></form>` : ''}
     <div class="e-links" style="margin-top:16px">${s.n ? '' : `<button type="button" data-y class="e-b s" onclick="toggleCheckedNoDefects(${ids})">${unit.checkedNoDefects ? 'Eksik yok işaretini kaldır' : 'Kontrol ettim, eksik yok'}</button>`}${s.n ? `<button type="button" class="e-b s" onclick="uiCopyUnit(${pbu})">Eksikleri başka dairelere kopyala</button>` : ''}<button type="button" data-y class="e-b s" onclick="openEditEntityModal({type:'unit',projectId:'${jsArg(project.id)}',parcelId:'${jsArg(parcel.id)}',blockId:'${jsArg(block.id)}',unitId:'${jsArg(unit.id)}'})">Daireyi düzenle</button><button type="button" data-y class="e-b s" onclick="uiManage()">Mahal ekle, çıkar</button></div></div>
     ${UI.hand ? `<div class="e-act e-2"><button type="button" data-y class="e-b" onclick="UI.hand=false;render()">Vazgeç</button><button type="submit" form="e-hand" data-y class="e-b d">Teslimi kaydet</button></div>` : `<div class="e-act e-2"><button type="button" class="e-b d" onclick="uiOpenAdd(${pbu})">${IC.plus}Eksik ekle</button><button type="button" data-y class="e-b" onclick="UI.hand=true;render();document.getElementById('unit-handover-date-input')?.scrollIntoView({block:'center'})">${s.handed ? 'Teslim bilgisi' : 'Teslim et'}</button></div>`}`;
 }
@@ -7336,6 +7339,7 @@ render = function () {
     }
   } else if (activeTab === 'filter') { old(true); uiRenderList(c); }
   else if (activeTab === 'tur') { old(true); uiRenderTur(c); }
+  else if (activeTab === 'bugun') { old(true); uiRenderBugun(c); }
   else if (activeTab === 'ara') { old(true); uiRenderSearch(c); }
   else if (activeTab === 'more') { old(true); uiRenderMore(c, project); }
   else {
@@ -8448,6 +8452,31 @@ function exportBilgiNotuPdf() {
     pdfSave(doc, `Merkez_16_5._Etap_Bilgi_Notu_${tr}.pdf`);
     showToast('Bilgi notu PDF olarak indirildi.', 'success');
   });
+}
+/* ---- Bugün teslim edilenler ----
+   Teslim tarihi bugün olan bölümler; "bugün" cihazın tarihidir, günlük teslim raporuyla aynı sayılır (gtIso). */
+const uiHandedText = (all, shops) => `${all - shops} daire, ${shops} ticari`;
+function uiBugunList() {
+  const day = todayStr(), out = [];
+  generalProject().parcels.forEach(parcel => parcel.blocks.forEach(block => block.floors.forEach(floor => floor.units.forEach(unit => {
+    if (gtIso(unit.handoverDate) === day) out.push({ parcel, block, floor, unit });
+  }))));
+  return out.sort((a, b) => naturalSortStr(a.parcel.parsel, b.parcel.parsel) || naturalSortStr(a.block.name, b.block.name) || naturalSortStr(a.unit.number, b.unit.number));
+}
+function uiBugunTag() { const n = uiBugunList().length; return `<span class="e-tag" style="${n ? 'background:var(--te);color:#fff' : 'background:#EEF2F4;color:var(--ink)'}">${n}</span>`; }
+function uiBugun() { switchMainTab('bugun'); }
+function uiBugunGo(p, b, u) { const at = { y: window.scrollY, bugun: true }; uiGo(p, b, u); UI.from = at; render(); }
+function uiBugunBack() { const y = UI.from?.y || 0; switchMainTab('bugun'); window.scrollTo(0, y); }
+function uiRenderBugun(c) {
+  const list = uiBugunList(), day = formatDateTR(todayStr()), blocks = new Map();
+  uiHead('Bugün teslim', day, true);
+  list.forEach(x => blocks.has(x.block.id) ? blocks.get(x.block.id).push(x) : blocks.set(x.block.id, [x]));
+  c.innerHTML = `<div class="e e-list"><div class="e-pad">
+    <div class="e-wide" style="margin-bottom:12px"><h1>Bugün teslim edilenler</h1><div class="m" style="font-size:16px;margin-top:2px">${day}</div></div>
+    ${list.length ? `<p style="margin:0 0 12px;font-size:17px"><b>${uiHandedText(list.length, list.filter(x => uiShop(x.unit)).length)}</b> teslim edildi</p>` : '<div class="e-emp">Bugün teslim edilen daire yok.</div>'}
+    ${[...blocks.values()].map(l => `<section style="margin-bottom:18px"><h2 style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:2px solid var(--ink)"><span>Parsel ${H(l[0].parcel.parsel)}, ${H(blkAd(l[0].block))}</span><span>${l.length} bölüm</span></h2>
+      ${l.map(({ parcel, block, floor, unit: u }) => { const n = uiUnitState(u).n; return `<button type="button" class="e-row" style="padding:10px 0" onclick="uiBugunGo('${jsArg(parcel.id)}','${jsArg(block.id)}','${jsArg(u.id)}')"><span style="min-width:0"><b>${uiShop(u) ? 'Dükkan' : 'Daire'} ${H(u.number)}</b> <span class="m" style="font-size:14px">${H(uiFloor(floor.name))}, ${H(u.type)}</span><span class="m" style="display:block;font-size:14px;overflow-wrap:anywhere">${H(buyerText(u) || 'Teslim alan girilmemiş')}</span></span><span class="r">${n ? `<span class="e-tag">${n} eksik</span>` : ''}${IC.next}</span></button>`; }).join('')}</section>`).join('')}
+  </div></div>`;
 }
 /* ---- Blok sayfasında "Teslim" süzgeci seçilince liste ---- */
 function uiHandedList(parcel, block) {
